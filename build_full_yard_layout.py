@@ -45,7 +45,6 @@ EMU_PER_PX = 9525
 CTL_BLOCK_MARGIN_Y = 120  # space between blocks when auto-shifting
 CTL_BLANK_ZONE_TEXT = ""  # ✅ key fix: CTL blank cells should not spam "Layout" text
 
-
 # ✅ If your frontend already prints the bin id inside each cell,
 # adding per-cell CTL zone-name labels creates heavy text overlap.
 # Keep this OFF unless you explicitly want zone-name text rendered as separate labels.
@@ -58,6 +57,12 @@ CTL_ADD_ZONE_LABELS = False
 CTL_START_BELOW_MAIN = True
 CTL_BELOW_MAIN_GAP_PX = 140          # gap below main bays (adjust if needed)
 CTL_BETWEEN_CTL_BLOCKS_PX = 80       # space between CTLDE and CTLCD blocks (stacked)
+
+# =========================
+# ✅ BEAM WELDING EXTRACTION (NEW)
+# =========================
+# Add Beam Welding Plant bins like BWPG01FGA, BWPH10FGA etc. into JSON
+BEAM_WELDING_RE = re.compile(r"^BWP[A-Z0-9]+$", re.I)
 
 
 # =========================
@@ -542,7 +547,10 @@ def bbox_of_zones(zones):
     xs1, ys1, xs2, ys2 = [], [], [], []
     for z in zones:
         x1, y1, x2, y2 = rect_from_zone(z)
-        xs1.append(x1); ys1.append(y1); xs2.append(x2); ys2.append(y2)
+        xs1.append(x1)
+        ys1.append(y1)
+        xs2.append(x2)
+        ys2.append(y2)
     return (min(xs1), min(ys1), max(xs2), max(ys2))
 
 
@@ -584,8 +592,62 @@ def pack_block_down_if_overlapping(block_zones, block_labels, existing_rects, ma
 
         shift_block(block_zones, block_labels, dy=needed_dy)
 
-    # If still overlapping after many tries, we still output it (but this should not happen)
     return
+
+
+# =========================
+# ✅ BEAM WELDING HELPERS (NEW)
+# =========================
+def is_beam_welding_bin(text: str) -> bool:
+    s = str(text).strip().upper()
+    return bool(BEAM_WELDING_RE.match(s))
+
+
+def extract_beam_welding_zones(ws, used_bins, x_from_col, y_from_row):
+    """
+    Extract Beam Welding Plant bins like BWPG01FGA / BWPH10FGA directly from cells.
+    Keeps existing logic untouched and only adds these bins into JSON.
+    """
+    temp_zones = []
+
+    for r in range(1, ws.max_row + 1):
+        for c in range(1, ws.max_column + 1):
+            v = ws.cell(r, c).value
+            if not isinstance(v, str):
+                continue
+
+            s = v.strip()
+            if not is_beam_welding_bin(s):
+                continue
+
+            bin_id = s.upper()
+            if bin_id in used_bins:
+                continue
+            used_bins.add(bin_id)
+
+            style = extract_cell_style(ws.cell(r, c))
+
+            z = {
+                "bin": bin_id,
+                "zone": "BEAM_WELDING",
+                "row": "",
+                "bay": "BEAM_WELDING",
+                "x_pos": x_from_col(c),
+                "y_pos": y_from_row(r),
+                "width": CELL_W,
+                "height": CELL_H,
+                "style": style,
+                "z_index": 15,
+                "merge": {
+                    "min_row": r,
+                    "min_col": c,
+                    "max_row": r,
+                    "max_col": c,
+                },
+            }
+            temp_zones.append(z)
+
+    return temp_zones
 
 
 # =========================
@@ -685,7 +747,6 @@ def main():
             num = col_to_num[c]
             labels.append({"text": f"{bay}{num}", "x_pos": x_from_col(c), "y_pos": header_y, "width": CELL_W})
 
-
         # Labels: row letters (emit once per unique position)
         for letter, r in letter_to_row.items():
             key = (letter, 20, y_from_row(r))
@@ -693,7 +754,6 @@ def main():
                 continue
             row_letter_positions_emitted.add(key)
             labels.append({"text": letter, "x_pos": 20, "y_pos": y_from_row(r), "width": None})
-
 
         visited_top_left = set()
         row_by_letter = {r: l for l, r in letter_to_row.items()}
@@ -758,6 +818,14 @@ def main():
 
                 zones.append(z)
                 existing_rects.append(rect_from_zone(z))
+
+    # =========================
+    # ✅ BEAM WELDING BUILD (NEW)
+    # =========================
+    beam_welding_zones = extract_beam_welding_zones(ws, used_bins, x_from_col, y_from_row)
+    zones.extend(beam_welding_zones)
+    for z in beam_welding_zones:
+        existing_rects.append(rect_from_zone(z))
 
     # ✅ NEW: compute main layout bbox → CTL anchor (arrow position)
     main_bbox = bbox_of_zones(zones)
@@ -830,11 +898,9 @@ def main():
             num = col_to_num[c]
             temp_labels.append({"text": f"CTL{bay_name}{num}", "x_pos": x_from_col(c), "y_pos": header_y, "width": CELL_W})
 
-
         # Row labels (prepare; add after shift)
         for letter, r in letter_to_row.items():
             row_letter_labels.append({"text": letter, "x_pos": 20, "y_pos": y_from_row(r), "width": None})
-
 
         visited_top_left = set()
         row_by_letter = {r: l for l, r in letter_to_row.items()}
@@ -903,7 +969,6 @@ def main():
                 # ✅ Avoid per-cell CTL zone-name labels by default (they overlap with bin text in UI).
                 # If you later want these, set CTL_ADD_ZONE_LABELS = True.
                 if CTL_ADD_ZONE_LABELS and found_text:
-                    # Center-ish placement: use top-left; your UI can center using width.
                     temp_labels.append({"text": zone_name, "x_pos": zone_x, "y_pos": zone_y, "width": zone_w})
 
         # ✅ NEW: SHIFT THIS CTL BLOCK BELOW MAIN + ALIGN LEFT (arrow point)
@@ -955,7 +1020,6 @@ def main():
 
     prev_row = None
     for bay_name, row, cols in ctl_build_list:
-        # if somehow same header row appears twice, skip duplicates
         if prev_row is not None and row == prev_row:
             continue
         build_ctl_bay(bay_name, row, cols)
@@ -978,18 +1042,7 @@ def main():
     print(f"   zones:  {len(zones)}")
     print(f"   labels: {len(labels)}")
     print(f"   drawing labels added: {len(drawing_labels)}")
-    print(f"   merged ranges exported: {len(merged_ranges)}")
-    print("   Bays found:", ", ".join(BAYS_IN_ORDER))
-
-    if ctl_cell:
-        print(f"   CTL found at row {ctl_cell[0]}, col {ctl_cell[1]}")
-    else:
-        print("   CTL: NOT FOUND")
-
-    if cd_bay_cell:
-        print(f"   CTL CD BAY marker found at row {cd_bay_cell[0]}, col {cd_bay_cell[1]}")
-    else:
-        print("   CTL CD BAY marker: NOT FOUND")
+    print(f"   beam welding zones added: {len(beam_welding_zones)}")
 
 
 if __name__ == "__main__":

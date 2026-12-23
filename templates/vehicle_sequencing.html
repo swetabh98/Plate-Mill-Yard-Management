@@ -3,420 +3,188 @@
 {% block title %}Vehicle Sequencing • Jindal Yard{% endblock %}
 
 {% block extra_head %}
-<style>
-  :root{
-    /* Mapped to Base.html */
-    --card: var(--surface);
-    --text: var(--text-primary);
-    --muted: var(--text-secondary);
-    --line: var(--surface-border);
-    --shadow: 0 10px 30px rgba(15,42,67,.10); 
-    --radius: 12px; 
-    --ring: 0 0 0 3px rgba(26,188,156,.14);
-    --good: #16a34a; --warn: #f59e0b; --bad: #ef4444;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-
-  .page-head{
-    display:flex; align-items:flex-start; justify-content:space-between;
-    gap:12px; flex-wrap:wrap;
-    margin-bottom:12px;
-  }
-  .page-head h1{
-    margin:0; font-size:22px; font-weight:800; color:var(--text);
-  }
-  .sub{
-    margin:6px 0 0; color:var(--muted);
-    font-size:13px; line-height:1.35; max-width:980px;
-  }
-
-  .controls{
-    display:flex; gap:10px; flex-wrap:wrap;
-    align-items:flex-end; justify-content:flex-end;
-  }
-  .ctl{
-    background:var(--card);
-    border:1px solid var(--line);
-    border-radius:14px;
-    padding:10px 12px;
-    min-width:210px;
-    box-shadow:var(--shadow);
-  }
-  .ctl label{
-    display:block; font-size:11px;
-    color:var(--muted); margin-bottom:6px;
-    font-weight:800;
-  }
-  .ctl input[type="number"], .ctl input[type="text"]{
-    width:100%;
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:9px 10px;
-    outline:none;
-    background:var(--card);
-    color:var(--text);
-  }
-  .ctl small{
-    display:block;
-    margin-top:6px;
-    font-size:11px;
-    color:var(--muted);
-    font-weight:700;
-  }
-  .ctl .row{display:flex; align-items:center; gap:8px;}
-
-  .btn{
-    cursor:pointer;
-    border-radius:12px;
-    border:1px solid var(--line);
-    background:var(--card);
-    color:var(--text);
-    padding:10px 12px;
-    font-weight:800;
-    box-shadow:var(--shadow);
-  }
-  .btn:hover{opacity:0.8;}
-  .btn.primary{
-    background:rgba(26,188,156,.12);
-    border-color:rgba(26,188,156,.35);
-  }
-  .btn.danger{
-    background:rgba(239,68,68,.10);
-    border-color:rgba(239,68,68,.30);
-  }
-
-  .meta{
-    margin:10px 0 14px;
-    color:var(--muted);
-    font-size:12px;
-    display:flex;
-    gap:10px;
-    flex-wrap:wrap;
-    align-items:center;
-  }
-  .meta .chip{
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    padding:5px 10px;
-    border-radius:999px;
-    border:1px solid var(--line);
-    background:var(--card);
-    font-weight:800;
-    color:var(--text);
-  }
-
-  .grid{display:grid; grid-template-columns:repeat(12,1fr); gap:12px;}
-  .card{
-    grid-column:span 12;
-    background:var(--card);
-    border:1px solid var(--line);
-    border-radius:16px;
-    overflow:hidden;
-    box-shadow:var(--shadow);
-  }
-  .cardHead{
-    padding:12px 14px;
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:10px;
-    border-bottom:1px solid var(--line);
-    background:var(--card);
-  }
-  .title{
-    font-weight:900; font-size:14px; margin:0;
-    display:flex; align-items:center; gap:10px;
-    color:var(--text);
-  }
-  .pill{
-    font-size:11px;
-    color:var(--muted);
-    border:1px solid var(--line);
-    padding:4px 8px;
-    border-radius:999px;
-    background:var(--card);
-    font-weight:800;
-    white-space:nowrap;
-  }
-  .pill.priorityPill{
-    color: var(--good);
-    border-color: rgba(22,163,74,.35);
-    background: rgba(22,163,74,.12);
-  }
-  .cardBody{padding:10px 14px 14px;}
-
-  .vehicle{
-    border:1px solid var(--line);
-    border-radius:14px;
-    overflow:hidden;
-    margin-top:10px;
-    background:transparent;
-  }
-  .vehicleHead{
-    padding:10px 12px;
-    background:rgba(128,128,128,0.05);
-    border-bottom:1px solid var(--line);
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:10px;
-    flex-wrap:wrap;
-    cursor:pointer;
-    user-select:none;
-  }
-  .kpi{font-size:12px; color:var(--muted); font-weight:700;}
-
-  .vehicleCard.collapsed .vehicleBody{ display:none; }
-  .vehChev{
-    width:26px; height:26px;
-    border:1px solid var(--line);
-    border-radius:10px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    color:var(--text);
-    font-weight:900;
-    background:var(--card);
-    flex:0 0 auto;
-    margin-top:2px;
-  }
-
-  .lpScroll{
-    overflow-x:auto;
-    overflow-y:hidden;
-    padding-bottom:10px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .lpScroll::-webkit-scrollbar{ height:10px; }
-  .lpScroll::-webkit-scrollbar-thumb{ background:var(--line); border-radius:999px; }
-  .lpScroll::-webkit-scrollbar-track{ background:transparent; border-radius:999px; }
-
-  table{
-    width:100%;
-    border-collapse:collapse;
-    font-size:12px;
-    table-layout:auto;
-  }
-  th, td{padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--text);}
-  th{
-    font-weight:900; text-align:left; background:var(--card);
-    position: sticky; top: 0; z-index: 2;
-  }
-  tr:last-child td{border-bottom:none;}
-
-  .badge{
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    padding:3px 8px;
-    border-radius:999px;
-    border:1px solid var(--line);
-    font-size:11px;
-    color:var(--muted);
-    background:var(--card);
-    font-weight:800;
-    white-space:normal;
-    max-width:100%;
-    line-height:1.2;
-    word-break:break-word;
-  }
-  .badge.good{color:#4ade80; border-color:rgba(22,163,74,.30);}
-  .badge.warn{color:#fbbf24; border-color:rgba(245,158,11,.35);}
-  .badge.bad{color:#f87171; border-color:rgba(239,68,68,.30);}
-
-  .statusCell{
-    display:flex;
-    flex-direction:column;
-    gap:6px;
-    align-items:flex-start;
-  }
-  .statusCell .badge{ border-radius:10px; }
-
-  .empty{
-    padding:14px; color:var(--muted); font-size:13px;
-    border:1px dashed var(--line); border-radius:14px;
-    margin-top:10px; background:var(--card);
-  }
-
-  .lpCard .cardHead{ cursor:pointer; user-select:none; }
-  .lpToggle{ display:flex; align-items:flex-start; gap:10px; font-weight:900; color:var(--text); }
-  .chev{
-    width:26px; height:26px;
-    border:1px solid var(--line);
-    border-radius:10px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    color:var(--text);
-    font-weight:900;
-    background:var(--card);
-    flex:0 0 auto;
-    margin-top:2px;
-  }
-
-  .lpRight{
-    display:flex;
-    gap:8px;
-    flex-wrap:wrap;
-    align-items:flex-start;
-    justify-content:flex-end;
-  }
-
-  #lpModal {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: var(--nav-w);                 
-    width: calc(100% - var(--nav-w));   
-    background: var(--page-bg);
-    z-index: 4000;
-    display: none;
-    flex-direction: column;
-    animation: fadeIn 0.2s ease-out;
-  }
-  #lpModal.active { display: flex; }
-
-  .modal-nav {
-    height: 64px;
-    background: var(--card);
-    color: var(--text);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 24px;
-    box-shadow: var(--shadow);
-    border-bottom: 1px solid var(--line);
-  }
-  .modal-close {
-    background: rgba(128,128,128,0.1);
-    border: 1px solid var(--line);
-    color: var(--text);
-    font-size: 24px;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 300;
-  }
-  .modal-close:hover { opacity:0.8; }
-  .modal-content {
-    flex: 1;
-    overflow-y: auto;
-    padding: 24px;
-  }
-
-  @keyframes fadeIn {
-    from { opacity: 0; transform: scale(0.98); }
-    to { opacity: 1; transform: scale(1); }
-  }
-
-  @media(min-width:1100px){ .card{grid-column:span 6;} }
-
-  details.advancedCtl{
-    background: var(--card);
-    border:1px solid var(--line);
-    border-radius:14px;
-    padding:10px 12px;
-    box-shadow:var(--shadow);
-    max-width: 980px;
-  }
-  details.advancedCtl > summary{
-    cursor:pointer;
-    font-weight:900;
-    color: var(--text);
-    list-style:none;
-    outline:none;
-    user-select:none;
-    display:flex;
-    align-items:center;
-    gap:10px;
-  }
-  details.advancedCtl > summary::-webkit-details-marker{ display:none; }
-  details.advancedCtl > summary:before{
-    content:"▸";
-    display:inline-flex;
-    width:22px;
-    height:22px;
-    align-items:center;
-    justify-content:center;
-    border:1px solid var(--line);
-    border-radius:10px;
-    background:var(--card);
-    color:var(--text);
-    font-weight:900;
-  }
-  details.advancedCtl[open] > summary:before{ content:"▾"; }
-  .ctlRow{
-    display:flex;
-    gap:10px;
-    flex-wrap:wrap;
-    align-items:flex-end;
-    justify-content:flex-end;
-    margin-top:10px;
-  }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='vehicle_sequencing.css', v='20261202a') }}">
 {% endblock %}
 
 {% block content %}
-  <div class="page-head">
-    <div>
+<div class="vs-page" id="vehicleSequencingApp">
+  <header class="vs-toolbar">
+    <div class="vs-title-block">
+      <div class="vs-eyebrow">Plate Mill Logistics • Yard Operations</div>
       <h1>Vehicle Sequencing</h1>
-      <p class="sub">
-        Suggestions scan bin stacks and select items that are <b style="color:var(--text);">Finished Good (FG)</b> and <b style="color:var(--text);">FI Released</b>.
-        <b style="color:var(--text);">Each vehicle is locked to one customer</b> (no mixed-customer loads).
-        <b style="color:var(--text);">No routing:</b> vehicle shows <b style="color:var(--text);">items list</b> to load at the selected loading point.
-        <br>
-        <span style="color:var(--muted); font-weight:800;">
-          Lock workflow: click <b style="color:var(--text);">Lock</b> to reserve items (prevents double assignment). Click <b style="color:var(--text);">Release</b> to free.
-        </span>
-      </p>
+      <p>See which truck goes next, where it must go, which Batch IDs to load, and why a truck must wait. For this page, plate readiness comes only from the material sheet <strong>Status</strong>: FG = ready and WIP = not ready.</p>
+      <div class="vs-live-line">
+        <span class="vs-live-dot" id="vsBoardDot"></span>
+        <strong id="vsBoardState">Checking live data…</strong>
+        <span>•</span>
+        <span>Updated <b id="vsLastUpdated">—</b></span>
+      </div>
     </div>
+    <div class="vs-head-actions">
+      <button type="button" class="vs-btn vs-btn-primary" id="vsRefreshBtn">↻ Refresh live data</button>
+      <button type="button" class="vs-btn" id="vsSoundBtn">🔊 Enable alerts</button>
+      <button type="button" class="vs-btn" id="vsMuteBtn" disabled>🔇 Mute</button>
+    </div>
+  </header>
 
-    <div class="controls">
-      <details class="advancedCtl" id="advancedCtl">
-        <summary>Advanced filters</summary>
+  <div class="vs-error" id="vsError" hidden></div>
 
-        <div class="ctlRow">
-          <div class="ctl">
-            <label>Customer (optional)</label>
-            <input id="customerFilter" type="text" placeholder="Type customer name (exact)" />
-            <small>Press Enter to refresh</small>
-          </div>
+  <section class="vs-panel vs-action-summary" aria-label="Main vehicle actions">
+    <div class="vs-section-head">
+      <div>
+        <div class="vs-eyebrow">What to do now</div>
+        <h2>Truck Action Summary</h2>
+        <p>Green = load. Red = wait. Amber = check the data. Blue = next process step.</p>
+      </div>
+    </div>
+    <div class="vs-action-cards">
+      <button type="button" class="vs-action-card is-neutral" data-dashboard-filter="ALL"><span>Trucks Inside</span><strong id="vsKpiInside">0</strong><small>All active trucks in the plant</small></button>
+      <button type="button" class="vs-action-card is-go" data-dashboard-filter="SEND"><span>Load Now</span><strong id="vsKpiSend">0</strong><small>Ready truck with selected Batch IDs</small></button>
+      <button type="button" class="vs-action-card is-hold" data-dashboard-filter="HOLD"><span>Wait</span><strong id="vsKpiHold">0</strong><small>Plates not ready or kept for an earlier truck</small></button>
+      <button type="button" class="vs-action-card is-check" data-dashboard-filter="REVIEW"><span>Check Data</span><strong id="vsKpiReview">0</strong><small>Something must be corrected before release</small></button>
+      <button type="button" class="vs-action-card is-process" data-dashboard-filter="W"><span>Do PGI</span><strong id="vsKpiPgi">0</strong><small>Loading done; billing/PGI pending</small></button>
+      <button type="button" class="vs-action-card is-neutral" data-scroll-target=".vs-completed-panel"><span>Done Today</span><strong id="vsKpiCompleted">0</strong><small>Trucks gated out today</small></button>
+    </div>
+    <div class="vs-do-strip" aria-label="Dispatch Created DO status">
+      <button type="button" class="vs-do-chip" data-scroll-target="#vsAwaitingPanel"><span>Awaiting Gate Entry</span><strong id="vsDoAwaitingCount">0</strong><small>Created DOs, not yet inside</small></button>
+      <button type="button" class="vs-do-chip" data-dashboard-filter="DOLINKED"><span>DO Linked</span><strong id="vsDoLinkedCount">0</strong><small>Trucks following their DO</small></button>
+      <button type="button" class="vs-do-chip" data-dashboard-filter="DOREVIEW"><span>DO Match Review</span><strong id="vsDoReviewCount">0</strong><small>Verify before loading</small></button>
+    </div>
+  </section>
 
-          <div class="ctl">
-            <label>Max bins considered / point</label>
-            <input id="maxBins" type="number" min="10" max="200000" placeholder="Auto (recommended)" />
-            <small>Leave empty to let backend decide</small>
-          </div>
+  <section class="vs-next-layout" aria-label="Next truck information">
+    <article class="vs-panel vs-next-hero">
+      <div class="vs-section-head compact">
+        <div>
+          <div class="vs-eyebrow">Load next</div>
+          <h2>Next Truck</h2>
         </div>
-      </details>
+        <span class="vs-count" id="vsReadyQueueCount">0</span>
+      </div>
+      <div id="vsNextTruck" class="vs-next-truck"><div class="vs-empty-card">Checking which truck can load next…</div></div>
+      <div id="vsNextAfter" class="vs-next-after"></div>
+    </article>
 
-      <button class="btn primary" id="btnRefresh">Refresh</button>
-      <button class="btn" id="btnCopy">Copy CSV</button>
+    <article class="vs-panel vs-lp-next-panel">
+      <div class="vs-section-head compact">
+        <div>
+          <div class="vs-eyebrow">Parallel loading</div>
+          <h2>Next at Each Loading Point</h2>
+          <p>Different loading points can work in parallel. The first truck in each queue is marked NEXT.</p>
+        </div>
+      </div>
+      <div class="vs-lp-next-grid" id="vsLpNextGrid"><div class="vs-empty-card">Loading point queues…</div></div>
+    </article>
+  </section>
+
+  <section class="vs-panel vs-alert-panel" id="vsAlertPanel">
+    <div class="vs-section-head compact">
+      <div>
+        <div class="vs-eyebrow">Only important messages</div>
+        <h2>Important Alerts <span class="vs-count" id="vsAlertCount">0</span></h2>
+        <p>These messages stay until the real condition is cleared. “Mark seen” only confirms that someone has read the alert.</p>
+      </div>
+      <div class="vs-alert-summary" id="vsAlertSummary"></div>
     </div>
-  </div>
+    <div class="vs-alert-list" id="vsAlertRows"><div class="vs-empty-card">Loading current alerts…</div></div>
+  </section>
 
-  <div class="meta" id="metaLine">
-    <span class="chip">Loading…</span>
-  </div>
-
-  <div class="grid" id="cards"></div>
-
-  <div id="lpModal">
-    <div class="modal-nav">
-      <h2 id="modalTitle" style="margin:0; font-size:18px;">Loading Point Details</h2>
-      <button class="modal-close" id="btnCloseModal">&times;</button>
+  <section class="vs-panel vs-awaiting-panel" id="vsAwaitingPanel" aria-label="Created DOs awaiting Gate Entry">
+    <div class="vs-section-head compact">
+      <div>
+        <div class="vs-eyebrow">Planned vehicles • not inside the plant</div>
+        <h2>Awaiting Gate Entry — Created DOs <span class="vs-count" id="vsAwaitingCount">0</span></h2>
+        <p>Delivery Orders already created in Dispatch whose truck has no matching Gate Entry yet. They are not counted as Trucks Inside and do not occupy a loading point queue.</p>
+      </div>
     </div>
-    <div class="modal-content" id="modalContent"></div>
-  </div>
+    <div id="vsAwaitingNote"></div>
+    <div class="vs-awaiting-list" id="vsAwaitingRows"><div class="vs-empty-card">Checking Created DOs…</div></div>
+  </section>
+
+  <section class="vs-panel vs-active-panel">
+    <div class="vs-section-head">
+      <div>
+        <div class="vs-eyebrow">Main work screen</div>
+        <h2>Active Trucks <span class="vs-count" id="vsVehicleCount">0</span></h2>
+        <p>Read the large action first. For a truck marked LOAD NOW, use only the selected Batch IDs shown. For WAIT, follow the reason shown.</p>
+      </div>
+      <div class="vs-search-wrap"><input id="vsVehicleSearch" type="search" placeholder="Search truck, gate, DO, customer, city, SO, batch, bin or loading point…" autocomplete="off"></div>
+    </div>
+
+    <div class="vs-filter-bar" id="vsVehicleFilterBar" role="toolbar" aria-label="Filter active vehicles">
+      <button type="button" class="vs-filter is-active" data-vs-filter="ALL">All Active</button>
+      <button type="button" class="vs-filter" data-vs-filter="SEND">Load Now</button>
+      <button type="button" class="vs-filter" data-vs-filter="HOLD">Wait</button>
+      <button type="button" class="vs-filter" data-vs-filter="REVIEW">Check Data</button>
+      <button type="button" class="vs-filter" data-vs-filter="T">Ready for Loading</button>
+      <button type="button" class="vs-filter" data-vs-filter="W">Do PGI</button>
+      <button type="button" class="vs-filter" data-vs-filter="SECURITY">Send to Gate</button>
+      <button type="button" class="vs-filter" data-vs-filter="I">Entered Plant</button>
+      <button type="button" class="vs-filter" data-vs-filter="DOLINKED">DO Linked</button>
+      <button type="button" class="vs-filter" data-vs-filter="DONF">DO Not Found</button>
+      <button type="button" class="vs-filter" data-vs-filter="DOREVIEW">Match Review</button>
+    </div>
+
+    <div class="vs-vehicle-list" id="vsVehicleRows"><div class="vs-empty-card">Loading active trucks…</div></div>
+  </section>
+
+  <section class="vs-panel vs-queue-panel">
+    <div class="vs-section-head compact">
+      <div>
+        <div class="vs-eyebrow">Loading point queues</div>
+        <h2>Truck Queue at Loading Points</h2>
+        <p>“NEXT” means first in that loading point queue. Plates remain in their current bins and are loaded by the bay crane.</p>
+      </div>
+    </div>
+    <div class="vs-workload-grid" id="vsWorkloadRows"><div class="vs-empty-card">Loading point queues…</div></div>
+  </section>
+
+  <details class="vs-panel vs-completed-panel">
+    <summary><span><span class="vs-eyebrow">History</span><strong>Completed Today</strong><small>Trucks that left the plant today</small></span><span class="vs-count" id="vsCompletedCount">0</span></summary>
+    <div class="vs-completed-body">
+      <div class="vs-table-wrap">
+        <table class="vs-completed-table">
+          <thead><tr><th>Vehicle</th><th>Customer / City</th><th>Entered</th><th>Tare Done</th><th>Gate Out</th><th>Total TAT</th></tr></thead>
+          <tbody id="vsCompletedRows"><tr><td colspan="6" class="vs-empty-cell">No completed vehicles today.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+
+  <details class="vs-panel vs-debug-panel">
+    <summary>Supervisor / system details</summary>
+    <div class="vs-debug-body">
+      <p class="vs-supervisor-note">Technical matching, source health and diagnostic information is kept here so it does not crowd the yard operator screen.</p>
+      <div class="vs-health-grid">
+        <div class="vs-health-card" id="vsGateHealth"><span class="vs-source-dot"></span><div><small>Vehicle Gate Data</small><strong>Checking…</strong><span>Current vehicle journey information</span></div></div>
+        <div class="vs-health-card" id="vsMaterialHealth"><span class="vs-source-dot"></span><div><small>Material Data</small><strong>Checking…</strong><span>Status=FG/WIP and Batch IDs</span></div></div>
+        <div class="vs-health-card" id="vsMatchHealth"><span class="vs-source-dot"></span><div><small>Route Coverage</small><strong>Checking…</strong><span>Tare-complete trucks with a loading point</span></div></div>
+        <div class="vs-health-card" id="vsPersistenceHealth"><span class="vs-source-dot"></span><div><small>History Database</small><strong>Checking…</strong><span>Journey, alert and TAT history</span></div></div>
+      </div>
+
+      <div class="vs-supervisor-kpis">
+        <div><small>Entered Plant</small><strong id="vsKpiEntered">0</strong></div>
+        <div><small>Ready for Loading</small><strong id="vsKpiT">0</strong></div>
+        <div><small>Loading Done</small><strong id="vsKpiLoadingComplete">0</strong></div>
+        <div><small>Billing Done</small><strong id="vsKpiBillingComplete">0</strong></div>
+        <div><small>Send to Gate</small><strong id="vsKpiSecurity">0</strong></div>
+        <div><small>Truck Need</small><strong id="vsKpiRequired">0.00 T</strong></div>
+        <div><small>FG Ready</small><strong id="vsKpiFG">0.00 T</strong></div>
+        <div><small>WIP</small><strong id="vsKpiWIP">0.00 T</strong></div>
+        <div><small>Selected Load</small><strong id="vsKpiRehandling">0.00 T</strong></div>
+        <div><small>Matched Batches</small><strong id="vsKpiBatches">0</strong></div>
+        <div><small>Route Coverage</small><strong id="vsKpiTRouted">0/0</strong></div>
+      </div>
+
+      <section class="vs-contract-panel" id="vsDataContract" aria-label="Matching diagnostics"><div class="vs-contract-title">Checking Gate ↔ SAP data contract…</div></section>
+      <pre id="vsDebug">No diagnostics yet.</pre>
+    </div>
+  </details>
+</div>
+
+<div class="vs-toast-stack" id="vsToastStack" aria-live="polite" aria-atomic="false"></div>
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/vehicle_sequencing.js"></script>
+<script src="{{ url_for('static', filename='vehicle_sequencing.js', v='20261202a') }}"></script>
 {% endblock %}

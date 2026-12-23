@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}System Usage &amp; Compliance - Jindal Yard{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="/static/telemetry.css?v=telemetry-v2-20261028-layout-fix1">
+<script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js" defer></script>
+<script src="/static/telemetry_dashboard.js?v=telemetry-v2-20261028" defer></script>
+{% endblock %}
+{% block content %}
+<div class="telemetry-container" id="telemetryApp">
+  <header class="telemetry-header">
+    <div class="telemetry-header-left">
+      <div class="telemetry-eyebrow">YARD MANAGEMENT · SYSTEM HEALTH</div>
+      <h1>System Usage &amp; Compliance</h1>
+      <p>Observed website activity and telemetry reliability — not a measure of employee productivity.</p>
+    </div>
+    <div class="telemetry-head-actions">
+      <span id="telemetryStatus" class="telemetry-live-badge" role="status" aria-live="polite">Loading data…</span>
+      <button type="button" id="telemetryRefresh" class="telemetry-btn">Refresh</button>
+    </div>
+  </header>
+
+  <section class="telemetry-filters" aria-label="Reporting filters">
+    <div class="telemetry-field"><label for="telemetryPeriod">Period</label>
+      <select id="telemetryPeriod">
+        <option value="today">Today (IST)</option><option value="yesterday">Yesterday (IST)</option>
+        <option value="7d" selected>Last 7 calendar days</option><option value="mtd">Month to date</option>
+        <option value="range">Custom range (max 31 days)</option>
+      </select>
+    </div>
+    <div class="telemetry-field"><label for="telemetryModule">Module</label>
+      <select id="telemetryModule"><option value="All">All modules</option>
+        <option>2D Layout</option><option>3D Yard</option><option>Dashboard</option>
+        <option>Dispatch</option><option>QR Generator</option><option>Vehicle Sequencing</option>
+        <option>Material Status</option><option>Bin Allocator</option><option>Navigate</option>
+        <option>Planning &amp; OTIF</option><option>Performance &amp; Aging</option>
+        <option>Reports</option><option>Compliance</option><option>Admin</option>
+        <option>Other Pages</option>
+      </select>
+    </div>
+    <div class="telemetry-field telemetry-range" id="telemetryRangeFields" hidden>
+      <div><label for="telemetryFrom">From (IST)</label><input type="date" id="telemetryFrom"></div>
+      <div><label for="telemetryTo">To (IST)</label><input type="date" id="telemetryTo"></div>
+    </div>
+    <span id="telemetryPeriodLabel" class="telemetry-period-note">Waiting for report…</span>
+  </section>
+
+  <div id="telemetryError" class="telemetry-error" role="alert" hidden></div>
+  <section class="telemetry-quality" aria-label="Source quality">
+    <div><strong id="telemetrySourceHealth">Checking telemetry source…</strong>
+      <p id="telemetrySourceNote">The new tracker is not combined with legacy estimates.</p></div>
+    <div class="telemetry-quality-meta"><span id="telemetryLastPing">Last received: —</span>
+      <span id="telemetryDataVersion">Method: telemetry v2</span></div>
+  </section>
+
+  <div class="section-title">Verified usage indicators</div>
+  <div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-icon">⏱</div><div class="kpi-label">Estimated Active Time</div><div id="kpi-active" class="kpi-value">—</div><div class="kpi-sub">Visible foreground use, selected period</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🕒</div><div class="kpi-label">Estimated Idle Time</div><div id="kpi-idle" class="kpi-value">—</div><div class="kpi-sub">Visible page without recent interaction</div></div>
+    <div class="kpi-card"><div class="kpi-icon">📊</div><div class="kpi-label">Avg. Daily Active / Observed User</div><div id="kpi-avg-session" class="kpi-value">—</div><div class="kpi-sub">Estimated seconds per user-day</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🧭</div><div class="kpi-label">Most Used Module</div><div id="kpi-module" class="kpi-value telemetry-kpi-text">—</div><div class="kpi-sub">Based on estimated active time</div></div>
+    <div class="kpi-card"><div class="kpi-icon">👥</div><div class="kpi-label">Approved Accounts</div><div id="kpi-total-users" class="kpi-value">—</div><div class="kpi-sub">From PostgreSQL auth users</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🟢</div><div class="kpi-label">Users Observed Today</div><div id="kpi-active-today" class="kpi-value">—</div><div class="kpi-sub">Distinct user IDs with v2 events (IST)</div></div>
+    <div class="kpi-card"><div class="kpi-icon">📡</div><div class="kpi-label">Sessions Observed Today</div><div id="kpi-sessions-today" class="kpi-value">—</div><div class="kpi-sub">Distinct logged-in session IDs, not pings</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🔐</div><div class="kpi-label">Logins Today</div><div id="kpi-logins-today" class="kpi-value">—</div><div class="kpi-sub">Successful logins recorded after upgrade</div></div>
+    <div class="kpi-card"><div class="kpi-icon">🎯</div><div class="kpi-label">Active / Idle Mix</div><div id="kpi-ratio" class="kpi-value telemetry-kpi-text">—</div><div class="kpi-sub">Estimated foreground state, selected period</div></div>
+  </div>
+
+  <section class="ai-summary-card" aria-label="Data-based summary">
+    <div class="ai-header"><span class="ai-icon">✦</span><h3>Operational Usage Summary</h3><span class="telemetry-formula-label">Calculated from observed data</span></div>
+    <div class="ai-content" id="aiSummaryContent">Waiting for verified usage totals…</div>
+  </section>
+
+  <div class="section-title">Module adoption &amp; time patterns</div>
+  <div class="charts-grid">
+    <section class="chart-card col-8"><div class="chart-card-header"><h3>Daily Estimated Active Hours</h3><span class="chart-badge">Calendar days · IST</span></div><div class="chart-canvas-wrap"><canvas id="trendChart" aria-label="Daily active hours" role="img"></canvas></div></section>
+    <section class="chart-card col-4"><div class="chart-card-header"><h3>Active Time by Module</h3><span class="chart-badge">Selected period</span></div><div class="chart-canvas-wrap"><canvas id="moduleChart" aria-label="Active time by module" role="img"></canvas></div></section>
+    <section class="chart-card col-12"><div class="chart-card-header"><h3>Peak Usage Heatmap</h3><span class="chart-badge">India time · Day × hour</span></div><div class="chart-canvas-wrap tall telemetry-heatmap-scroll"><div class="telemetry-heatmap-inner"><canvas id="heatmapChart" aria-label="Observed active hours by local hour and day" role="img"></canvas></div></div></section>
+    <section class="chart-card col-12"><div class="chart-card-header"><h3>Active Time by User &amp; Module</h3><span class="chart-badge">Top 15 active users</span></div><div class="chart-canvas-wrap tall"><canvas id="userChart" aria-label="Active time by user" role="img"></canvas></div></section>
+  </div>
+
+  <section class="insights-table-container">
+    <div class="table-toolbar"><div><h3>User Activity Details</h3><p class="telemetry-table-caption">Legacy all-time data is shown separately and is not considered verified active time.</p></div>
+      <div class="table-search"><input type="search" id="tableSearch" placeholder="Search name or module" aria-label="Search users"></div>
+    </div>
+    <div class="table-scroll"><table class="telemetry-table" id="insightsTable">
+      <thead><tr>
+        <th data-sort="name" tabindex="0">User ↕</th><th data-sort="module" tabindex="0">Top Module ↕</th>
+        <th data-sort="ratio" tabindex="0">Active Share ↕</th><th data-sort="active" tabindex="0">Selected Active ↕</th>
+        <th data-sort="total" tabindex="0">Verified All-Time* ↕</th><th data-sort="legacy" tabindex="0">Legacy Estimate ↕</th><th>Selected Trend</th>
+        <th data-sort="last" tabindex="0">Last Seen (IST) ↕</th>
+      </tr></thead><tbody id="user-insights-body"></tbody>
+    </table></div>
+    <p class="telemetry-table-caption">* Verified All-Time starts with installation of telemetry v2. Legacy Estimate is the original 30-second heartbeat counter, preserved separately and no longer incremented. Neither measure is an indicator of employee productivity.</p>
+  </section>
+</div>
+{% endblock %}

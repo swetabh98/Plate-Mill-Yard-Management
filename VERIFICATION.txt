@@ -1,0 +1,62 @@
+VERIFICATION - UPLOADED BASELINE VS PERFORMANCE REPLACEMENTS
+
+All 50 supplied Python modules compile.
+Exactly five source files changed; the other 45 remain byte-for-byte identical.
+Route decorators match the original versions.
+The port default remains 8026 and Waitress thread default remains 16.
+The three WhatsApp reporter files are byte-for-byte identical.
+
+19 OFFLINE REGRESSION TESTS PASSED
+- 840 deterministic randomized packing comparisons against the original
+  selected items, selected weight, and remaining items.
+- 22 complete plan comparisons, including plan-authorized inputs.
+- Complete dispatch suggestion payload comparisons, including WIP opportunities.
+- Quick SO catalogue results and normalization comparisons.
+- Quick SO cache invalidation for changed physical source, changed raw
+  source, changed reservations, returned-result mutation, and local fallback.
+- Concurrent identical Quick SO calls elect one catalogue builder.
+- Combined Dispatch signature matches the original four reads, including
+  empty history and missing plans.
+- Real openpyxl workbook fixtures confirm identical BILL totals, billed rows,
+  empty/invalid worksheets, negative totals, and refresh-failure metadata.
+- Eight simultaneous cold BILL reads perform one successful download.
+- Fresh BILL reads complete during a deliberately blocked background refresh.
+- Dashboard flow reads release their database connection before workbook work.
+- Transaction Summary, Insights and list comparisons across 16 filter sets,
+  using 240 fixture events, malformed JSON, missing weights, mixed actions,
+  plate/coil cases, and timestamps around IST midnight.
+- Empty transaction data, invalid filters/pagination, material history and
+  individual transaction-detail responses match the original.
+
+SQL fixture tests used SQLite with a PostgreSQL-expression translation
+layer and shimmed Flask calls. They verify data/response equivalence in
+fixtures; they are NOT a PostgreSQL integration test or Waitress load test.
+The production app was not started in this environment.
+
+SYNTHETIC CPU TIMING (median of three runs, 95 fixture batches)
+knapsack: original 0.1125s; fixed 0.0942s; 1.19x speedup; identical output.
+full_plan: original 2.7082s; fixed 1.5253s; 1.78x speedup; identical output.
+
+These are local synthetic timings, not estimates or guarantees for the live yard.
+
+SHA-256 SOURCE IDENTITIES
+
+app.py
+Original: 7faa42c7e0c996074eac500cec2c624086739c9fc06fc4a90fc78ea410d88271
+Fixed:    3bb82c0751959ab9280e43e91e07361c895c873d0f5740e843b0ea1365cdfb1e
+
+yard_transactions.py
+Original: 9b508933d9e20af47f9589b39ca1c584547fa4a206a7ce8bad6983c1f93e5335
+Fixed:    0b42e1a9490a5ae4f09ae53286542f559f13656d008cf6fb52e5563b060b6297
+
+dashboard_routes.py
+Original: 8f83e6a633e094ef7b11a86c393fd0376d0e82d92ecca1d6f05807cfe2151fe6
+Fixed:    939298e6590bb264f34bfea94f9c82557a356a6144facb9e7712698d13771fbd
+
+dispatch.py
+Original: e11b2c360878d670c9b9967a280c8cdbc6ef84ff088566d6c317f542bdff4f8b
+Fixed:    9b922abbc23772ddfa9352796cbf6c4d4789dfdbcd94c6ccc91664375781143e
+
+dispatch_suggestions_citywise.py
+Original: 2c7459ee4b912c23fe1366869aa80ed2cbb0394e922351c3252f2d70d6c7e9f3
+Fixed:    6cb104381037f0f7a3da824e06851d0156d60fdec2378e5b6d5ff4700609a46d

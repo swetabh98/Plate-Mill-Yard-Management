@@ -5,7 +5,7 @@
 {% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_code_generator.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/qr_code_generator.css', v='20261113ac1') }}" />
 {% endblock %}
 
 {% block content %}
@@ -18,13 +18,14 @@
           <div class="qr-header-left">
             <div class="qr-header-title-row">
               <h1 class="text-gradient">QR Code Generator</h1>
-              <button id="qr-view-history-btn" class="mini-btn btn-view">View History</button>
+              <button id="qr-view-history-btn" type="button" class="mini-btn btn-view">View History</button>
+              <button id="qr-printer-settings-btn" type="button" class="mini-btn secondary-btn">Printer Settings</button>
             </div>
             <p>
-              Create QR labels for CTL batch bundles. This generates a combined
-              label with both <strong>Public IP</strong> and <strong>Local IP</strong> QR codes.
-              Batch ID and Pieces are mandatory. If Batch exists in Google Sheet,
-              remaining values auto-fill on detail page.
+              Create QR labels for CTL, EF and AC batch bundles. Each label has one
+              <strong>QR code</strong> that uses the shared address for both networks.
+              Batch ID and Pieces are mandatory. Customer Name may be blank when no customer is available for the batch. If Batch exists in Google Sheet,
+              available details auto-fill here. Enter missing width, thickness and grade; verify the bundle pieces.
             </p>
           </div>
         </div>
@@ -35,6 +36,33 @@
               <span>Batch ID <em>*</em></span>
               <input id="qr-batch" type="text" name="batch" required placeholder="Enter Batch ID" />
             </label>
+
+            <div class="qr-customer-field">
+              <label for="qr-customer-search">Customer Name</label>
+              <div class="qr-customer-combobox" id="qr-customer-combobox">
+                <input id="qr-customer-search" type="text" autocomplete="off"
+                       role="combobox" aria-autocomplete="list" aria-expanded="false"
+                       aria-controls="qr-customer-results"
+                       placeholder="Search and select customer from Google Sheet" />
+                <input id="qr-customer" type="hidden" name="customer_name" />
+                <div id="qr-customer-results" class="qr-customer-results" role="listbox" hidden></div>
+              </div>
+              <div class="qr-party-names" aria-live="polite">
+                <div class="qr-party-name-panel">
+                  <span class="qr-party-name-label">Ship to Party Name</span>
+                  <div id="qr-ship-to-party-name" class="qr-party-name-value">Not available</div>
+                </div>
+                <div class="qr-party-name-panel">
+                  <span class="qr-party-name-label">Sold to Party Name</span>
+                  <div id="qr-sold-to-party-name" class="qr-party-name-value">Not available</div>
+                </div>
+              </div>
+              <div class="qr-party-city-panel">
+                <span class="qr-party-name-label">Ship to Party City</span>
+                <div id="qr-ship-to-party-city" class="qr-party-name-value">Not available</div>
+              </div>
+              <small id="qr-customer-help" class="qr-field-help">Customer names load automatically from the live Yard snapshot.</small>
+            </div>
 
             <label>
               <span>Length</span>
@@ -69,6 +97,7 @@
         </form>
 
         <div id="qr-generator-message" class="qr-message"></div>
+        <div id="qr-printer-active" class="qr-printer-active" aria-live="polite"></div>
 
         <section class="qr-preview-card full-width-card">
           <div class="qr-preview-card-head">
@@ -103,6 +132,27 @@
             <h2>Stored QR Codes</h2>
           </div>
 
+          <div class="qr-activity-summary" aria-label="Today’s QR summary">
+            <div class="qr-activity-summary-head">
+              <div>
+                <h3>Today's QR Summary</h3>
+                <p id="qr-today-date">Loading today's date (IST)...</p>
+              </div>
+              <button id="qr-view-trend-btn" type="button" class="secondary-btn">View Trend</button>
+            </div>
+            <div class="qr-activity-counts">
+              <div class="qr-activity-kpi"><span>CTL-1</span><strong id="qr-today-ctl1">—</strong><small>QRs generated</small></div>
+              <div class="qr-activity-kpi"><span>AC</span><strong id="qr-today-ac">—</strong><small>QRs generated</small></div>
+              <div class="qr-activity-kpi"><span>EF</span><strong id="qr-today-ef">—</strong><small>QRs generated</small></div>
+              <div class="qr-activity-kpi"><span>CTL-3</span><strong id="qr-today-ctl3">—</strong><small>QRs generated</small></div>
+              <div class="qr-activity-kpi"><span>TOTAL</span><strong id="qr-today-total">—</strong><small>QRs generated</small></div>
+            </div>
+            <p id="qr-today-print-note" class="qr-activity-subnote">Print jobs submitted: loading...</p>
+            <p id="qr-today-regenerated-note" class="qr-activity-subnote"></p>
+            <p id="qr-today-unknown-note" class="qr-activity-subnote"></p>
+            <p id="qr-activity-error" class="qr-activity-error" role="status"></p>
+          </div>
+
           <div class="qr-search-row">
             <input id="qr-search-input" type="text" placeholder="Search by Batch ID" />
             <button id="qr-search-btn" type="button" class="mini-btn btn-view">Search</button>
@@ -114,6 +164,8 @@
               <thead>
                 <tr>
                   <th>Batch</th>
+                  <th>Printing Location</th>
+                  <th>Customer</th>
                   <th>Length</th>
                   <th>Width</th>
                   <th>Thickness</th>
@@ -125,10 +177,17 @@
               </thead>
               <tbody id="qr-list-body">
                 <tr>
-                  <td colspan="8" class="qr-empty-row">Loading...</td>
+                  <td colspan="10" class="qr-empty-row">Loading...</td>
                 </tr>
               </tbody>
             </table>
+          </div>
+          <div class="qr-list-pagination" role="navigation" aria-label="Stored QR Code pages">
+            <span id="qr-list-page-info" aria-live="polite">Loading QR records...</span>
+            <div class="qr-list-pagination-actions">
+              <button id="qr-list-prev" type="button" class="secondary-btn" disabled>Previous</button>
+              <button id="qr-list-next" type="button" class="secondary-btn" disabled>Next</button>
+            </div>
           </div>
         </section>
       </section>
@@ -140,6 +199,88 @@
         <p style="margin-top: 0; color:var(--text-secondary); font-size:13px;">Please enter your name to continue. This is used to track changes you make on this tab.</p>
         <input type="text" id="qr-name-input" style="width:100%; margin-top: 10px;" placeholder="Your Name" autocomplete="off" />
         <button id="qr-name-submit" class="primary-btn" style="margin-top:16px; width:100%;">Continue</button>
+      </div>
+    </div>
+
+    <div id="qr-printer-settings-modal" class="qr-modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="qr-printer-modal-title">
+      <div class="qr-modal-box qr-printer-settings-box">
+        <h3 id="qr-printer-modal-title" class="qr-modal-title">CTL / EF / AC Printer Settings</h3>
+        <p class="qr-printer-modal-hint">Change only the printer IP when it changes. Each PC keeps its original printer DPI and label dimensions.</p>
+        <form id="qr-printer-settings-form">
+          <div class="qr-printer-setting-card">
+            <div class="qr-printer-setting-heading"><strong>CTL-3 — Old PC / Printer</strong><span>600 DPI (fixed)</span></div>
+            <small>Client PC: 172.17.33.122</small>
+            <label for="qr-printer-ctl3">Printer IP Address</label>
+            <input id="qr-printer-ctl3" type="text" inputmode="decimal" required placeholder="172.17.33.86" />
+          </div>
+          <div class="qr-printer-setting-card">
+            <div class="qr-printer-setting-heading"><strong>CTL-1 — New PC / Printer</strong><span>300 DPI (fixed)</span></div>
+            <small>Client PC: 172.17.33.190</small>
+            <label for="qr-printer-ctl1">Printer IP Address</label>
+            <input id="qr-printer-ctl1" type="text" inputmode="decimal" required placeholder="172.17.33.177" />
+          </div>
+          <div class="qr-printer-setting-card">
+            <div class="qr-printer-setting-heading"><strong>EF — EF Bay</strong><span>300 DPI (fixed)</span></div>
+            <small>Client PC: 172.17.33.171</small>
+            <label for="qr-printer-ef">Printer IP Address</label>
+            <input id="qr-printer-ef" type="text" inputmode="decimal" required placeholder="172.17.33.135" />
+          </div>
+          <div class="qr-printer-setting-card">
+            <div class="qr-printer-setting-heading"><strong>AC — AC Bay</strong><span>300 DPI (fixed)</span></div>
+            <small>Client PC: 172.17.33.219</small>
+            <label for="qr-printer-ac">Printer IP Address</label>
+            <input id="qr-printer-ac" type="text" inputmode="decimal" placeholder="Enter AC printer IP when assigned" />
+            <small>AC printing is unavailable until a valid printer IP is saved.</small>
+          </div>
+          <div id="qr-printer-pin-row" class="qr-printer-pin-row" hidden>
+            <label for="qr-printer-pin">Settings PIN</label>
+            <input id="qr-printer-pin" type="password" autocomplete="off" placeholder="Enter settings PIN" />
+          </div>
+          <p id="qr-printer-setting-message" class="qr-field-help" role="status"></p>
+          <div class="qr-printer-settings-actions">
+            <button id="qr-printer-settings-save" type="submit" class="primary-btn">Save Printer IPs</button>
+            <button id="qr-printer-settings-close" type="button" class="secondary-btn">Close</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="qr-trend-modal" class="qr-modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="qr-trend-title">
+      <div class="qr-modal-box qr-trend-modal-box">
+        <div class="qr-trend-heading">
+          <div><h3 id="qr-trend-title" class="qr-modal-title">QR Generation Trend</h3>
+            <p>CTL-1, CTL-3, EF and AC • Calendar days in IST</p></div>
+          <button id="qr-trend-close" type="button" class="secondary-btn">Close</button>
+        </div>
+        <div class="qr-trend-controls">
+          <label>Period
+            <select id="qr-trend-period" aria-label="QR trend period">
+              <option value="today">Today</option><option value="7d" selected>7 Days</option><option value="30d">30 Days</option>
+            </select>
+          </label>
+          <label>Activity
+            <select id="qr-trend-metric" aria-label="QR trend metric">
+              <option value="generated">Generated</option><option value="regenerated">Regenerated</option><option value="printed">Printed (submitted jobs)</option>
+            </select>
+          </label>
+          <a id="qr-trend-export" class="secondary-btn" download>Export Excel</a>
+        </div>
+        <div class="qr-trend-legend" aria-hidden="true">
+          <span><i class="qr-trend-key-ctl1"></i>CTL-1</span>
+          <span><i class="qr-trend-key-ctl3"></i>CTL-3</span>
+          <span><i class="qr-trend-key-ef"></i>EF</span>
+          <span><i class="qr-trend-key-ac"></i>AC</span>
+        </div>
+        <div id="qr-trend-totals" class="qr-trend-totals" aria-live="polite"></div>
+        <div id="qr-trend-chart" class="qr-trend-chart" role="region" aria-label="QR activity chart"></div>
+        <p id="qr-trend-message" class="qr-field-help" role="status"></p>
+        <div class="qr-trend-table-scroll">
+          <table class="qr-list-table">
+            <thead><tr><th>Date (IST)</th><th>CTL-1</th><th>CTL-3</th><th>EF</th><th>AC</th><th>Unknown</th><th>Total</th></tr></thead>
+            <tbody id="qr-trend-table-body"><tr><td colspan="7" class="qr-empty-row">Open trend to load activity.</td></tr></tbody>
+          </table>
+        </div>
+        <p class="qr-field-help">Generated counts new QR batches only. Printed counts successful job submissions (2 labels per job), not physical printer completion. Tracking starts with this upgrade.</p>
       </div>
     </div>
 
@@ -187,6 +328,14 @@
             <div class="qr-summary-item">
               <span>BATCH</span>
               <strong>{{ record['Batch'] or requested_batch }}</strong>
+            </div>
+            <div class="qr-summary-item">
+              <span>PRINTING LOCATION (ORIGINAL)</span>
+              <strong>{{ record['GenerationLocation'] or '—' }}</strong>
+            </div>
+            <div class="qr-summary-item qr-summary-customer">
+              <span>CUSTOMER NAME (SAVED ON QR)</span>
+              <strong>{{ record['CustomerName'] or '-' }}</strong>
             </div>
             <div class="qr-summary-item">
               <span>LENGTH</span>
@@ -256,11 +405,17 @@
     listApi: "{{ url_for('api_qr_code_list') }}",
     deleteApi: "{{ url_for('api_qr_code_delete') }}",
     historyApi: "{{ url_for('api_qr_code_history') }}",
+    customersApi: "{{ url_for('api_qr_customers') }}",
+    batchCustomersApi: "{{ url_for('api_qr_batch_customers') }}",
+    printerSettingsApi: "{{ url_for('api_qr_printer_settings') }}",
+    activitySummaryApi: "{{ url_for('api_qr_activity_summary') }}",
+    activityTrendApi: "{{ url_for('api_qr_activity_trend') }}",
+    activityTrendExportApi: "{{ url_for('api_qr_activity_trend_excel') }}",
     getApiBase: "{{ (_request_ctx_stack.top.url_adapter.build('api_qr_batch_details', {'batch':'__BATCH__'}) if false else '/api/qr/batch/__BATCH__') }}",
     currentBaseUrl: "{{ current_base_url }}",
     publicBaseUrl: "{{ qr_public_base_url }}",
     localBaseUrl: "{{ qr_local_base_url }}"
   };
 </script>
-<script src="{{ url_for('static', filename='js/qr_code_generator.js') }}"></script>
+<script src="{{ url_for('static', filename='js/qr_code_generator.js', v='20261113ac1') }}"></script>
 {% endblock %}

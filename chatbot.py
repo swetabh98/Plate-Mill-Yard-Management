@@ -7,7 +7,7 @@ import json
 import math
 import os
 import re
-import sqlite3
+import yard_pg_db as sqlite3
 import threading
 import time
 import zipfile
@@ -36,6 +36,8 @@ try:
 except Exception:  # pragma: no cover
     requests = None
 
+
+import yard_google_sheets
 # =============================================================================
 # Chatbot configuration
 # =============================================================================
@@ -44,7 +46,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 SHEET_CSV_URL = os.environ.get(
     "YARD_SHEET_CSV_URL",
-    "https://docs.google.com/spreadsheets/d/1TPt1wTmOFj4ydC_cGS59DGCf4enFGoe-9J3LW-nbRzE/export?format=csv",
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTxQ6lvGiCCcl-qUuAI6QK6fc0wdp43bDmx75n9PMuEUi0WP29YdVW9Q2f36C1rpcerazhb4X2VSgl/pub?output=csv",
 )
 
 # Optional local fallback. This is useful during development/testing when the
@@ -76,6 +78,8 @@ ALL_COLUMNS = [
     "Customer",
     "Object",
     "Batch",
+    "Material Number",
+    "Batch Storage Bin",
     "MVT",
     "Material",
     "Qty",
@@ -116,9 +120,9 @@ ALL_COLUMNS = [
 
 DEFAULT_MATERIAL_COLUMNS = [
     "Batch",
-    "BinNo",
+    "Batch Storage Bin",
     "SO_ITEM",
-    "Material",
+    "Material Number",
     "Qty",
     "Status",
     "Material_Status",
@@ -138,13 +142,13 @@ DEFAULT_MATERIAL_COLUMNS = [
 
 LIST_COLUMNS = [
     "Batch",
-    "BinNo",
+    "Batch Storage Bin",
     "CustomerName",
     "CustomerCity",
     "Status",
     "Material_Status",
     "FI_Rel_text",
-    "Material",
+    "Material Number",
     "Qty",
 ]
 
@@ -166,7 +170,8 @@ COLUMN_ALIASES: Dict[str, List[str]] = {
     "Object": ["object", "object number", "object id"],
     "Batch": ["batch", "batch no", "batch number", "batch id", "material batch", "plate id", "coil id"],
     "MVT": ["mvt", "movement", "movement type"],
-    "Material": ["material", "material code", "material name", "planning route material"],
+    "Material": ["material", "material code", "material name", "material number", "material_number", "planning route material"],
+    "Material Number": ["material number", "material_number", "material no", "materialno", "material", "material code"],
     "Qty": ["qty", "quantity", "weight", "ton", "tons", "tonnage"],
     "Status": ["fg wip status", "sap status", "fg status", "wip status", "status"],
     "TimeOfEntry": ["time of entry", "entry time", "entry date", "timeofentry"],
@@ -204,7 +209,8 @@ COLUMN_ALIASES: Dict[str, List[str]] = {
     "ShipToParty": ["ship to party code old", "shiptoparty", "ship to party code sap"],
     "PaymentStatus": ["payment status", "payment", "lc status", "paymentstatus"],
     "V_EXT_GRADE": ["v ext grade", "external grade", "ext grade v", "v_ext_grade", "grade"],
-    "BinNo": ["bin no", "bin number", "bin", "binno", "location", "where"],
+    "BinNo": ["bin no", "bin number", "bin", "binno", "batch storage bin", "storage bin", "location", "where"],
+    "Batch Storage Bin": ["batch storage bin", "batch_storage_bin", "storage bin", "bin no", "bin", "binno", "location", "where"],
     "V_LENGTH": ["v length", "length", "plate length", "coil length", "v_length"],
     "V_WIDTH": ["v width", "width", "plate width", "coil width", "v_width"],
     "V_THICKNESS": ["v thickness", "thickness", "thick", "plate thickness", "coil thickness", "v_thickness"],
@@ -348,6 +354,42 @@ DETECTABLE_VALUE_COLUMNS = [
     "QUALITYREMARK",
 ]
 
+# New Google Sheet heading compatibility.
+# The new published sheet uses headings such as Material Number and Batch Storage Bin.
+# Older parts of the chatbot still ask for Material and BinNo, so these aliases keep
+# both old and new files working without changing the frontend contract.
+from chatbot_schema import COLUMN_MAP as YAI_COLUMN_MAP
+
+SHEET_COLUMN_FALLBACKS: Dict[str, List[str]] = {
+    "Material": ["Material", "Material Number", "Material_Number", "Material No", "MaterialNo", "Planning Material"],
+    "Material Number": ["Material Number", "Material_Number", "Material", "Material No", "MaterialNo", "Planning Material"],
+    "BinNo": ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Bin", "Storage Bin"],
+    "Batch Storage Bin": ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Bin", "Storage Bin"],
+    "StorageLocation": ["SLocation", "S Location", "StorageLocation", "Storage Location", "SLOCATION"],
+    "SLocation": ["SLocation", "S Location", "StorageLocation", "Storage Location", "SLOCATION"],
+    "Qty": ["Qty", "QTY", "Quantity", "Weight", "WEIGHT", "Qty(Wt)", "Qty Wt"],
+    "TimeOfEntry": ["TimeOfEntry", "Time Of Entry", "Entry Time", "Timestamp", "Created At", "Updated At"],
+    "Material_Status": ["Material_Status", "Material Status", "MATERIAL_STATUS"],
+    "PK_Mat_batch": ["PK_Mat_batch", "PK Mat Batch", "PK_MAT_BATCH", "pkmatbatch"],
+    "SO_ITEM": ["SO_ITEM", "SO Item", "SOITEM"],
+}
+
+# The supplemental map is scoped to YAI only.
+for _yai_key, _yai_sources in YAI_COLUMN_MAP.items():
+    SHEET_COLUMN_FALLBACKS.setdefault(_yai_key, [])
+    for _yai_source in _yai_sources:
+        if _yai_source not in SHEET_COLUMN_FALLBACKS[_yai_key]:
+            SHEET_COLUMN_FALLBACKS[_yai_key].append(_yai_source)
+
+
+def _candidate_column_names(key: str) -> List[str]:
+    candidates = SHEET_COLUMN_FALLBACKS.get(key, [key]) + [key]
+    out: List[str] = []
+    for c in candidates:
+        if c and c not in out:
+            out.append(c)
+    return out
+
 # =============================================================================
 # General helpers
 # =============================================================================
@@ -480,24 +522,34 @@ def _column_from_alias(text: str) -> str:
 def _gget(row: Dict[str, Any], key: str) -> str:
     if not row:
         return ""
-    if key in row:
-        return _format_cell_value(key, row.get(key))
-    want = _norm_key(key)
-    for k, v in row.items():
-        if _norm_key(k) == want:
-            return _format_cell_value(k, v)
+    for candidate in _candidate_column_names(key):
+        if candidate in row:
+            val = _format_cell_value(candidate, row.get(candidate))
+            if val != "":
+                return val
+        want = _norm_key(candidate)
+        for k, v in row.items():
+            if _norm_key(k) == want:
+                val = _format_cell_value(k, v)
+                if val != "":
+                    return val
     return ""
 
 
 def _raw_gget(row: Dict[str, Any], key: str) -> str:
     if not row:
         return ""
-    if key in row:
-        return _as_str(row.get(key))
-    want = _norm_key(key)
-    for k, v in row.items():
-        if _norm_key(k) == want:
-            return _as_str(v)
+    for candidate in _candidate_column_names(key):
+        if candidate in row:
+            val = _as_str(row.get(candidate))
+            if val != "":
+                return val
+        want = _norm_key(candidate)
+        for k, v in row.items():
+            if _norm_key(k) == want:
+                val = _as_str(v)
+                if val != "":
+                    return val
     return ""
 
 
@@ -514,24 +566,9 @@ _SHEET_LOCK = threading.Lock()
 
 
 def _fetch_csv_rows() -> Tuple[List[Dict[str, str]], str]:
-    if not SHEET_CSV_URL:
-        return [], "CSV URL is empty"
-    req = Request(SHEET_CSV_URL, headers={"User-Agent": "Mozilla/5.0"})
-    with urlopen(req, timeout=25) as resp:
-        raw = resp.read()
-    txt = raw.decode("utf-8-sig", errors="replace")
-    head = txt[:300].lower()
-    if "<html" in head and "google" in head:
-        return [], "Google Sheet returned HTML instead of CSV"
-    reader = csv.DictReader(io.StringIO(txt))
-    rows = []
-    for r in reader:
-        if not r:
-            continue
-        clean = {(_as_str(k) if k is not None else ""): (_as_str(v) if v is not None else "") for k, v in r.items()}
-        if any(_as_str(v) for v in clean.values()):
-            rows.append(clean)
-    return _normalize_sheet_rows(rows), "google_sheet_csv"
+    """Compatibility helper: primary Yard data is local-only in request paths."""
+    rows = list(yard_google_sheets.fetch_sheet_rows() or [])
+    return _normalize_sheet_rows(rows), "local_sqlite_snapshot"
 
 
 def _candidate_xlsx_paths() -> List[str]:
@@ -648,40 +685,23 @@ def _normalize_sheet_rows(rows: List[Dict[str, str]]) -> List[Dict[str, str]]:
 
 
 def _fetch_sheet_rows(force: bool = False) -> List[Dict[str, str]]:
-    now = time.time()
+    """Read the shared LOCAL Yard snapshot. Never performs Google network I/O."""
+    if force:
+        yard_google_sheets.request_background_sheet_refresh()
+    rows = _normalize_sheet_rows(list(yard_google_sheets.fetch_sheet_rows() or []))
     with _SHEET_LOCK:
-        if not force and _SHEET_CACHE["rows"] and (now - float(_SHEET_CACHE["at"] or 0)) < CHATBOT_CACHE_SECONDS:
-            return list(_SHEET_CACHE["rows"])
-
-    rows: List[Dict[str, str]] = []
-    source = ""
-    errors: List[str] = []
-
-    # Prefer CSV in production; use xlsx only if CSV fails or env forces local.
-    prefer_local = os.getenv("CHATBOT_PREFER_LOCAL_XLSX", "0").strip().lower() in {"1", "true", "yes", "y"}
-    loaders = [_fetch_xlsx_rows, _fetch_csv_rows] if prefer_local else [_fetch_csv_rows, _fetch_xlsx_rows]
-
-    for loader in loaders:
-        try:
-            loaded, src = loader()
-            if loaded:
-                rows, source = loaded, src
-                break
-            errors.append(src)
-        except Exception as e:
-            errors.append(f"{loader.__name__}: {e}")
-
-    with _SHEET_LOCK:
-        _SHEET_CACHE.update({"at": time.time(), "rows": rows, "source": source, "error": "; ".join(errors)})
+        _SHEET_CACHE.update({"at": time.time(), "rows": rows, "source": "local_sqlite_snapshot", "error": ""})
     return list(rows)
 
 
 def _sheet_source_info() -> Dict[str, Any]:
+    status = yard_google_sheets.get_sheet_cache_status()
     return {
-        "source": _SHEET_CACHE.get("source") or "not_loaded",
-        "rows": len(_SHEET_CACHE.get("rows") or []),
-        "cached_at": _SHEET_CACHE.get("at"),
-        "error": _SHEET_CACHE.get("error") or "",
+        "source": "local_sqlite_snapshot",
+        "rows": int(status.get("cached_rows") or 0),
+        "cached_at": status.get("last_success_at"),
+        "error": status.get("last_error") or "",
+        "source_version": status.get("source_version"),
     }
 
 
@@ -1679,10 +1699,12 @@ def _qr_events_from_api(client: Any) -> List[Dict[str, Any]]:
 
 
 def _load_qr_events(client: Any = None) -> List[Dict[str, Any]]:
-    events = _qr_events_from_db()
+    events = _qr_events_from_api(client)
     if events:
         return events
-    return _qr_events_from_api(client)
+    # PostgreSQL deployments have no SQLite master catalog; do not treat missing
+    # audit history as zero QR activity or use a database side-effect.
+    return []
 
 
 def _parse_date_from_question(question: str) -> date:
@@ -2149,6 +2171,50 @@ def register_chatbot_routes(app, engine=None):
                 return _json_response(reply, meta, ok=True)
             except Exception as e:
                 return _json_response(f"I could not process this question: {_escape(e)}", {"intent": "ERROR", "error": str(e)}, ok=False)
+
+    if not _route_exists(app, "chatbot_v2_ask"):
+        @app.post("/api/chatbot/v2/ask", endpoint="chatbot_v2_ask")
+        def chatbot_v2_ask():
+            from chatbot_ai_engine import plan as yai_plan
+            from chatbot_query_service import analyze as yai_analyze
+            body = request.get_json(silent=True) or {}
+            question = _as_str(body.get("message"))[:1200]
+            if not question:
+                return jsonify({"ok": False, "reply": "Please type a question."}), 400
+            # Legacy special-tool answers remain authoritative; V2 never mutates DOs.
+            lower = _norm_text(question)
+            if _answer_static(question) or (re.search(r"\b(?:batch|material)\s+(?:id\s+|no\s+)?[a-z0-9]{6,}\b", question, re.I) and any(x in lower for x in ("where", "locate", "details", "find"))):
+                legacy, metadata = answer_question(question, client=current_app.test_client(), engine=engine)
+                return jsonify({"ok": True, "reply": legacy, "meta": metadata,
+                    "source": "Existing Yard Management lookup", "records": [], "suggestions": []})
+            if any(term in lower for term in ("qr", "bin allocator", "vehicle sequencing", "loading point", "dispatch suggestion")):
+                legacy, metadata = answer_question(question, client=current_app.test_client(), engine=engine)
+                return jsonify({"ok": True, "reply": legacy, "meta": metadata,
+                    "source": "Existing Yard Management API", "records": [], "suggestions": []})
+            if any(term in lower for term in ("created do", "do reservation", "why cant", "why can t", "dispatch blockage", "free for dispatch")):
+                return jsonify({"ok": True, "reply": "A reliable DO-availability explanation requires the live Quick Dispatch reservation service. This YAI version will not guess or treat Frozen suggestions as reservations. Open Quick Dispatch to inspect active Created DOs.",
+                    "source": "Quick Dispatch integration not verified", "records": [], "suggestions": []})
+            rows = _fetch_sheet_rows()
+            if not rows:
+                return jsonify({"ok": False, "reply": "The shared Yard snapshot is unavailable. Please retry after its background refresh.",
+                    "source": _sheet_source_info(), "records": []}), 503
+            prior = body.get("context") if isinstance(body.get("context"), dict) else {}
+            filters = yai_plan(question, prior)
+            result = yai_analyze(rows, filters, _gget, _sheet_source_info())
+            chosen = result["total_rows"]
+            tons = result["total_tons"]
+            label = ", ".join(str(k)+"="+str(v) for k,v in filters.items())
+            reply = f"Found <b>{chosen:,}</b> matching material record(s), total <b>{tons:,.3f} T</b>."
+            if result["unknown_type_count"] and filters.get("type") is None:
+                reply += f" Physical type could not be verified for {result['unknown_type_count']:,} record(s)."
+            if not filters.get('customer') and chosen and any(x in lower for x in ('which customer', 'top customer', 'customer wise', 'by customer')):
+                best = result['by_customer'][0]
+                reply += f" Highest matching customer by weight: <b>{_escape(best['name'])}</b> ({best['tons']:,.3f} T)."
+            return jsonify({"ok": True,"reply": reply,"meta": {"intent":"YAI_V2_ANALYSIS", "filters":filters},
+                "summary": {"count":chosen,"tons":tons,"unknown_type_count":result["unknown_type_count"]},
+                "records": result["records"], "truncated":result["truncated"],
+                "breakdown": {"customer":result["by_customer"][:15], "bay":result["by_bay"][:12], "status":result["by_status"]},
+                "source":result["source"],"suggestions":["Group by customer","Show FG older than 20 days","Show WIP in EF bay"]})
 
     if not _route_exists(app, "chatbot_health"):
         @app.get("/api/chatbot/health", endpoint="chatbot_health")

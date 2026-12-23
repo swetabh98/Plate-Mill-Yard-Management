@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <title>Login • Plate Mill Yard Management</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚚</text></svg>">
 <style>
   :root {
     --jindal-aqua: #1abc9c;
@@ -19,63 +20,6 @@
     overflow: hidden;
   }
   
-  /* --- NEW: Pure CSS Yard Management 3D Grid Effect --- */
-  .css-yard-bg {
-    position: fixed; 
-    inset: 0; 
-    z-index: -2;
-    perspective: 800px;
-    background: var(--bg-dark);
-  }
-  
-  /* 3D Scrolling Floor Grid (Represents Yard Bins) */
-  .grid-layer {
-    position: absolute;
-    width: 200vw; 
-    height: 200vh;
-    left: -50vw; 
-    top: -20vh;
-    background-image: 
-      linear-gradient(rgba(26, 188, 156, 0.15) 2px, transparent 2px),
-      linear-gradient(90deg, rgba(26, 188, 156, 0.15) 2px, transparent 2px);
-    background-size: 80px 80px;
-    transform-origin: top center;
-    transform: rotateX(70deg) translateY(0);
-    animation: gridScroll 8s linear infinite;
-  }
-  
-  @keyframes gridScroll {
-    0% { transform: rotateX(70deg) translateY(0); }
-    100% { transform: rotateX(70deg) translateY(80px); }
-  }
-
-  /* Fade out edges so the grid disappears smoothly */
-  .bg-vignette {
-    position: absolute; 
-    inset: 0;
-    background: radial-gradient(circle at center, transparent 20%, var(--bg-dark) 80%),
-                linear-gradient(to bottom, var(--bg-dark) 0%, transparent 40%, var(--bg-dark) 100%);
-    z-index: -1;
-  }
-
-  /* Moving 'Plates' over the yard */
-  .plate {
-    position: absolute;
-    background: var(--jindal-aqua);
-    box-shadow: 0 0 20px rgba(26, 188, 156, 0.6);
-    border-radius: 2px;
-    opacity: 0.4;
-    z-index: -1;
-  }
-  .p1 { width: 50px; height: 90px; top: 25%; left: -10%; animation: slideRight 22s linear infinite; }
-  .p2 { width: 120px; height: 40px; top: 65%; right: -10%; animation: slideLeft 28s linear infinite 5s; }
-  .p3 { width: 70px; height: 70px; top: 80%; left: -10%; animation: slideRight 18s linear infinite 12s; }
-  .p4 { width: 60px; height: 110px; top: 15%; right: -10%; animation: slideLeft 25s linear infinite 2s; }
-
-  @keyframes slideRight { 0% { transform: translateX(0vw); } 100% { transform: translateX(120vw); } }
-  @keyframes slideLeft { 0% { transform: translateX(0vw); } 100% { transform: translateX(-120vw); } }
-  /* ---------------------------------------------------- */
-
   .overlay {
     position: fixed; 
     inset: 0;
@@ -219,15 +163,6 @@
 </head>
 <body>
 
-<div class="css-yard-bg">
-  <div class="grid-layer"></div>
-  <div class="bg-vignette"></div>
-  <div class="plate p1"></div>
-  <div class="plate p2"></div>
-  <div class="plate p3"></div>
-  <div class="plate p4"></div>
-</div>
-
 <div class="overlay"></div>
 <div class="wrap">
   <div class="card">
@@ -261,5 +196,270 @@
     </div>
   </div>
 </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+  // Setup Scene, Camera, Renderer
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#020617');
+  scene.fog = new THREE.Fog('#020617', 30, 80);
+
+  // Wide isometric view to see multiple operations around the central card
+  const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 150);
+  camera.position.set(0, 32, 45);
+  camera.lookAt(-4, 0, -2);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.style.position = 'fixed';
+  renderer.domElement.style.inset = '0';
+  renderer.domElement.style.zIndex = '-2';
+  document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Lighting
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  scene.add(new THREE.HemisphereLight(0x88bbff, 0x000000, 0.4));
+  
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(15, 30, 20);
+  dirLight.castShadow = true;
+  dirLight.shadow.camera.top = 25;
+  dirLight.shadow.camera.bottom = -25;
+  dirLight.shadow.camera.left = -35;
+  dirLight.shadow.camera.right = 35;
+  dirLight.shadow.mapSize.width = 2048;
+  dirLight.shadow.mapSize.height = 2048;
+  scene.add(dirLight);
+
+  // Ground
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(150, 150),
+    new THREE.MeshStandardMaterial({ color: 0x0a0f1e })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Shared Materials
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.15 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
+  const truckMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+  const hookMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
+
+  // Draw Grid of Rails for 5 Crane Bays spanning the yard
+  const railGeo = new THREE.BoxGeometry(0.4, 0.4, 80);
+  const railPositionsX = [-24, -16, -8, 0, 8, 16, 24];
+  railPositionsX.forEach(rx => {
+    const rail = new THREE.Mesh(railGeo, railMat);
+    rail.position.set(rx, 4, 0);
+    rail.castShadow = true;
+    scene.add(rail);
+  });
+
+  // Work Cell Configurations
+  // Unique truckZ lanes prevent collisions. Mixed dirs, staggered offsets for random chaotic feeling
+  const cellsConfig = [
+    { cx: -20, stackZ: -6, truckZ: 2,  idleZ: -12, offset: 0,  dir: -1 }, // Bay 1
+    { cx: -12, stackZ: 0,  truckZ: -5, idleZ: -8,  offset: 4,  dir: 1 },  // Bay 2
+    { cx: -4,  stackZ: -3, truckZ: 5,  idleZ: -10, offset: 11, dir: -1 }, // Bay 3
+    { cx: 4,   stackZ: 2,  truckZ: 8,  idleZ: -4,  offset: 7,  dir: 1 },  // Bay 4
+    { cx: 12,  stackZ: -8, truckZ: 0,  idleZ: -15, offset: 2,  dir: -1 }, // Bay 5
+    { cx: 20,  stackZ: 6,  truckZ: -2, idleZ: 10,  offset: 9,  dir: 1 }   // Bay 6
+  ];
+
+  const activeCells = [];
+
+  // Reusable component generators
+  const plateGeo = new THREE.BoxGeometry(3, 0.08, 1.5);
+  function buildStack(cx, z, count, isActive = false) {
+    const group = [];
+    const heights = [];
+    for (let i = 0; i < count; i++) {
+      const plate = new THREE.Mesh(plateGeo, plateMat);
+      plate.castShadow = true;
+      plate.receiveShadow = true;
+      const offsetX = (Math.random() - 0.5) * 0.15;
+      const offsetZ = (Math.random() - 0.5) * 0.15;
+      const yPos = i * 0.08 + 0.04;
+      plate.position.set(cx + offsetX, yPos, z + offsetZ);
+      plate.userData = { offsetX, offsetZ };
+      scene.add(plate);
+      
+      if (isActive && i >= count - 3) {
+        group.push(plate);
+        heights.push(yPos);
+      }
+    }
+    return { plates: group, heights };
+  }
+
+  function buildTruck(dir) {
+    const tGroup = new THREE.Group();
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.2, 2.2), truckMat);
+    bed.position.set(0, 0.6, 0);
+    bed.castShadow = true;
+    tGroup.add(bed);
+
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 2.2), truckMat);
+    // Position cab front based on driving direction
+    cab.position.set(dir === 1 ? 3.05 : -3.05, 1.1, 0);
+    cab.castShadow = true;
+    tGroup.add(cab);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.5, 16);
+    wheelGeo.rotateX(Math.PI / 2);
+    const wheels = [];
+    [
+      [1.4, 0.4, 1.2], [1.4, 0.4, -1.2],
+      [-2.8, 0.4, 1.2], [-2.8, 0.4, -1.2]
+    ].forEach(pos => {
+      // Adjust back wheel positions based on cab direction to look centered
+      const shiftedX = dir === 1 ? pos[0] * -1 + 0.2 : pos[0];
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(shiftedX, pos[1], pos[2]);
+      w.castShadow = true;
+      tGroup.add(w);
+      wheels.push(w);
+    });
+    scene.add(tGroup);
+    return { group: tGroup, wheels };
+  }
+
+  // Populate decorative background plates to make yard look busy
+  for (let c = -28; c <= 28; c += 8) {
+    for (let z = -15; z <= 15; z += 4) {
+      if (Math.random() > 0.7) buildStack(c, z, Math.floor(Math.random() * 8) + 4);
+    }
+  }
+
+  // Build the active working cells
+  cellsConfig.forEach(conf => {
+    // Crane Bridge
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.5, 0.6), railMat);
+    bridge.position.set(conf.cx, 4.45, conf.idleZ);
+    bridge.castShadow = true;
+    scene.add(bridge);
+
+    // Hoist & Hook
+    const cableGeo = new THREE.CylinderGeometry(0.03, 0.03, 1);
+    cableGeo.translate(0, -0.5, 0);
+    const cable = new THREE.Mesh(cableGeo, new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    cable.position.set(0, -0.25, 0);
+    bridge.add(cable);
+
+    const hook = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.5), hookMat);
+    hook.position.set(0, -1, 0);
+    hook.castShadow = true;
+    cable.add(hook);
+
+    // Truck
+    const tObj = buildTruck(conf.dir);
+    
+    // Active Stack
+    const stackObj = buildStack(conf.cx, conf.stackZ, 12, true);
+
+    activeCells.push({
+      ...conf,
+      bridge,
+      cable,
+      hook,
+      truck: tObj.group,
+      wheels: tObj.wheels,
+      topPlates: stackObj.plates,
+      originalY: stackObj.heights
+    });
+  });
+
+  // Animation Utilities
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+  function animatePhase(t, startTime, endTime, startVal, endVal) {
+    if (t <= startTime) return startVal;
+    if (t >= endTime) return endVal;
+    const progress = (t - startTime) / (endTime - startTime);
+    return startVal + (endVal - startVal) * easeInOutCubic(progress);
+  }
+
+  const clock = new THREE.Clock();
+  const DURATION = 16; // 16 second cycle for each cell
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const rawTime = clock.getElapsedTime();
+
+    activeCells.forEach(cell => {
+      const t = (rawTime + cell.offset) % DURATION;
+      
+      // Calculate start and end positions outside screen bounds
+      const startX = cell.dir === 1 ? -45 : 45;
+      const endX = cell.dir === 1 ? 45 : -45;
+
+      // PHASE 1: TRUCK MOVEMENT
+      let truckX;
+      if (t < 3) truckX = animatePhase(t, 0, 3, startX, cell.cx); // Drive in
+      else if (t < 11.5) truckX = cell.cx; // Wait for crane
+      else if (t < 15) truckX = animatePhase(t, 11.5, 15, cell.cx, endX); // Drive out
+      else truckX = endX; // Reset offscreen
+      
+      cell.truck.position.set(truckX, 0, cell.truckZ);
+      cell.wheels.forEach(w => w.rotation.z = truckX * (cell.dir === 1 ? -0.6 : 0.6));
+
+      // PHASE 2: CRANE BRIDGE Z MOVEMENT
+      let bridgeZ;
+      if (t < 2.5) bridgeZ = cell.idleZ;
+      else if (t < 4.5) bridgeZ = animatePhase(t, 2.5, 4.5, cell.idleZ, cell.stackZ); // Move to stack
+      else if (t < 7) bridgeZ = cell.stackZ;
+      else if (t < 9) bridgeZ = animatePhase(t, 7, 9, cell.stackZ, cell.truckZ); // Move to truck
+      else if (t < 11.5) bridgeZ = cell.truckZ;
+      else if (t < 13.5) bridgeZ = animatePhase(t, 11.5, 13.5, cell.truckZ, cell.idleZ); // Return home
+      else bridgeZ = cell.idleZ;
+      
+      cell.bridge.position.z = bridgeZ;
+
+      // PHASE 3: HOIST CABLE SCALING
+      let scaleY = 0.5;
+      if (t < 4.5) scaleY = 0.5;
+      else if (t < 5.5) scaleY = animatePhase(t, 4.5, 5.5, 0.5, 3.25); // Lower to stack
+      else if (t < 6.5) scaleY = animatePhase(t, 5.5, 6.5, 3.25, 0.5); // Lift plates
+      else if (t < 9) scaleY = 0.5;
+      else if (t < 10) scaleY = animatePhase(t, 9, 10, 0.5, 3.45); // Lower to truck
+      else if (t < 11) scaleY = animatePhase(t, 10, 11, 3.45, 0.5); // Lift hook empty
+      
+      cell.cable.scale.y = scaleY;
+
+      // PHASE 4: PLATE ATTACHMENT LOGIC
+      const hookWorld = new THREE.Vector3();
+      cell.hook.getWorldPosition(hookWorld);
+
+      for (let i = 0; i < cell.topPlates.length; i++) {
+        const p = cell.topPlates[i];
+        if (t < 5.5) {
+          // Resting on original stack
+          p.position.set(cell.cx + p.userData.offsetX, cell.originalY[i], cell.stackZ + p.userData.offsetZ);
+        } else if (t >= 5.5 && t < 10) {
+          // Attached to Hook
+          p.position.set(hookWorld.x + p.userData.offsetX, hookWorld.y - 0.14 - (2 - i) * 0.08, hookWorld.z + p.userData.offsetZ);
+        } else {
+          // Resting on Truck bed (moves with truckX)
+          p.position.set(truckX + p.userData.offsetX, 0.74 + i * 0.08, cell.truckZ + p.userData.offsetZ);
+        }
+      }
+    });
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+</script>
 </body>
 </html>

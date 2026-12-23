@@ -1,26 +1,32 @@
-<div id="yard-chatbot-wrapper">
-    <div class="yai-tooltip" id="yai-tooltip">
-        Hey I'm YAI, your Yard's AI. Ask me anything!
+<div id="yard-chatbot-wrapper" aria-label="YAI Yard Assistant">
+    <div class="yai-tooltip" id="yai-tooltip" role="status" aria-live="polite">
+        <div class="yai-tooltip-copy">
+            <span class="yai-tooltip-main">Hey! I'm YAI, your Yard's AI. Ask me anything!</span>
+            <span class="yai-tooltip-hint" id="yai-drag-hint" hidden>Drag me anywhere • Tap to chat</span>
+        </div>
+        <button type="button" id="yai-tooltip-close" class="yai-tooltip-close" aria-label="Hide YAI welcome message" title="Hide message">✕</button>
     </div>
 
-    <div id="chatbot-window">
+    <div class="yai-hover-label" id="yai-hover-label" aria-hidden="true">Ask YAI</div>
+
+    <div id="chatbot-window" role="dialog" aria-label="YAI - Yard Intelligence" aria-hidden="true">
         <div id="chatbot-header">
-            <span>🤖 YAI - Yard Intelligence</span>
-            <button id="chatbot-close">✕</button>
+            <span>🤖 YAI <small class="yai-subtitle">Yard Intelligence 2.0</small></span><div class="yai-header-actions"><button id="yai-new" type="button" title="New conversation" aria-label="New conversation">＋</button><button id="yai-expand" type="button" title="Expand chat" aria-label="Expand chat">⛶</button><button id="yai-history" type="button" title="Recent conversations" aria-label="Recent conversations">◷</button></div>
+            <button type="button" id="chatbot-close" aria-label="Close YAI chat" title="Close chat">✕</button>
         </div>
-        <div id="chatbot-messages">
+        <div id="yai-tabs" role="group" aria-label="YAI tools"><button type="button" data-yai-category="Ask" class="yai-tab-selected">Ask</button><button type="button" data-yai-category="Analyze">Analyze</button><button type="button" data-yai-category="Locate">Locate</button><button type="button" data-yai-category="Reports">Reports</button></div><div id="yai-shortcuts"><button type="button" data-yai-prompt="Show FG in EF bay">FG in EF</button><button type="button" data-yai-prompt="Show WIP older than 20 days">Aging WIP</button><button type="button" data-yai-prompt="Top customers by weight">Top customers</button></div><div id="chatbot-messages">
             <div class="chat-bubble chat-bot">
                 Hello! I am YAI. I can analyze inventory, dispatch plans, vehicle sequences, and SAP data. <br><br>
                 Try asking: <em>"How many plates are ready for dispatch?"</em> or <em>"Which customers are in the AC bay?"</em>
             </div>
         </div>
         <div id="chatbot-input-area">
-            <input type="text" id="chatbot-input" placeholder="Ask YAI about yard inventory..." autocomplete="off">
-            <button id="chatbot-send">➔</button>
-        </div>
+            <button type="button" id="yai-mic" title="Voice input" aria-label="Voice input">🎤</button><input type="text" id="chatbot-input" placeholder="Ask YAI about yard inventory..." autocomplete="off">
+            <button type="button" id="chatbot-send" aria-label="Send message" title="Send">➔</button>
+        </div><div id="yai-status" role="status" aria-live="polite">YAI reads the shared Yard snapshot; data freshness is shown with answers.</div>
     </div>
     
-    <button id="chatbot-toggle-btn" title="Ask YAI">
-        <span class="robot-icon">🤖</span>
+    <button type="button" id="chatbot-toggle-btn" title="Ask YAI" aria-label="Open YAI Yard Assistant" aria-controls="chatbot-window" aria-expanded="false">
+        <span class="robot-icon" aria-hidden="true">🤖</span>
     </button>
 </div>

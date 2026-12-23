@@ -5,14 +5,13 @@
   <meta charset="UTF-8" />
   <title>{% block title %}Jindal Yard{% endblock %}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚚</text></svg>">
 
   <meta name="view-transition" content="same-origin" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Plus Jakarta Sans (Base & Material 3) -->
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,700&display=swap" rel="stylesheet">
-  <!-- JetBrains Mono (Industrial Neo) -->
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js" defer></script>
@@ -21,18 +20,26 @@
   <script src="https://unpkg.com/aos@2.3.4/dist/aos.js" defer></script>
 
   <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/chatbot.css">
+  <link rel="stylesheet" href="/static/chatbot.css?v=yai-ux-20261015-1">
 
   {% block extra_head %}{% endblock %}
 </head>
 
 <body>
 
-  <!-- Mobile nav hamburger (hidden on desktop via CSS) -->
+  <div id="global-loader" aria-hidden="true">
+    <div class="page-spinner"></div>
+    <div class="loader-text">Please wait loading</div>
+  </div>
+
+  <div id="sync-pill" aria-live="polite">
+    <div class="sync-dot"></div>
+    <span id="sync-text">Syncing...</span>
+  </div>
+
   <button id="mobileNavToggle" class="mobile-nav-toggle" type="button" aria-label="Open navigation" aria-controls="mainNav" aria-expanded="false" title="Open Menu">
     <i data-lucide="menu" style="width:20px;height:20px;"></i>
   </button>
-  <!-- Mobile nav overlay backdrop -->
   <div id="navOverlay" class="nav-overlay" aria-hidden="true"></div>
 
   <nav id="mainNav" role="navigation" aria-label="Main Navigation">
@@ -43,9 +50,6 @@
         <span class="nav-brand-title text-gradient">Jindal Steel</span>
         <span class="nav-brand-sub">Yard&nbsp;Manager</span>
       </div>
-      <button id="navToggle" class="magnetic" type="button" aria-label="Collapse or Expand Navigation" title="Toggle Nav">
-        <i data-lucide="panel-left-close" style="width:16px;height:16px;"></i>
-      </button>
     </div>
 
     <div class="nav-divider"></div>
@@ -80,6 +84,27 @@
       <span class="nav-label">Navigate</span>
     </a>
 
+    <a href="{{ url_for('material_status_page') }}"
+       class="{{ 'active' if request.path.startswith('/material-status') else '' }}"
+       aria-label="Material Status">
+      <span class="nav-ico"><i data-lucide="layers"></i></span>
+      <span class="nav-label">Material Status</span>
+    </a>
+
+    <a href="/planning-otif"
+       class="{{ 'active' if request.path.startswith('/planning-otif') else '' }}"
+       aria-label="Planning &amp; OTIF">
+      <span class="nav-ico"><i data-lucide="clipboard-list"></i></span>
+      <span class="nav-label">Planning &amp; OTIF</span>
+    </a>
+
+    <a href="/performance-aging"
+       class="{{ 'active' if request.path.startswith('/performance-aging') else '' }}"
+       aria-label="Performance &amp; Aging">
+      <span class="nav-ico"><i data-lucide="trending-up"></i></span>
+      <span class="nav-label">Performance &amp; Aging</span>
+    </a>
+
     <div class="nav-divider"></div>
     <span class="nav-section">Operations</span>
 
@@ -88,6 +113,13 @@
        aria-label="Bin Allocator">
       <span class="nav-ico"><i data-lucide="package"></i></span>
       <span class="nav-label">Bin Allocator</span>
+    </a>
+
+    <a href="{{ url_for('dispatch_page') }}"
+       class="{{ 'active' if request.path.startswith('/dispatch') else '' }}"
+       aria-label="Dispatch">
+      <span class="nav-ico"><i data-lucide="route"></i></span>
+      <span class="nav-label">Dispatch</span>
     </a>
 
     <a href="{{ url_for('vehicle_sequencing') }}"
@@ -111,6 +143,13 @@
       <span class="nav-label">QR Code Generator</span>
     </a>
 
+    <a href="{{ url_for('reports_page') }}"
+       class="{{ 'active' if request.path.startswith('/reports') else '' }}"
+       aria-label="Reports">
+      <span class="nav-ico"><i data-lucide="file-spreadsheet"></i></span>
+      <span class="nav-label">Reports</span>
+    </a>
+
     {% if session.get('is_admin') %}
     <div class="nav-divider"></div>
     <span class="nav-section">System</span>
@@ -119,11 +158,16 @@
       <span class="nav-ico"><i data-lucide="shield-check"></i></span>
       <span class="nav-label">Admin</span>
     </a>
+    
+    <a href="/telemetry" class="{{ 'active' if request.path.startswith('/telemetry') else '' }}"
+       aria-label="Compliance">
+      <span class="nav-ico"><i data-lucide="activity"></i></span>
+      <span class="nav-label">Compliance</span>
+    </a>
     {% endif %}
 
     <div class="nav-divider"></div>
 
-    <!-- ── Theme Picker ── -->
     <div class="theme-toggle-wrap">
       <button id="themePickerBtn" type="button" aria-label="Choose theme" title="Change Theme">
         <span class="nav-ico" id="themeBtnIcon"><i data-lucide="sun"></i></span>
@@ -131,8 +175,7 @@
         <i data-lucide="chevron-down" class="theme-chevron"></i>
       </button>
       <div class="theme-dropdown" id="themeDropdown" role="listbox" aria-label="Theme options">
-        <!-- Populated by main.js -->
-      </div>
+        </div>
     </div>
 
     <form action="{{ url_for('logout') }}" method="post" class="nav-logout">
@@ -144,11 +187,14 @@
 
   </nav>
 
+  <button id="navToggle" class="magnetic" type="button" aria-label="Collapse or Expand Navigation" title="Toggle Nav">
+    <i data-lucide="chevron-left" style="width:20px;height:20px;"></i>
+  </button>
+
   <main class="wrap" id="mainContent">
     {% block content %}{% endblock %}
   </main>
 
-  <!-- ── Bottom Edge-to-Edge Marquee ── -->
   <div id="made-by-marquee" aria-hidden="true">
     <div class="track">
       <div class="marquee-inner" id="marqueeInner">
@@ -158,11 +204,69 @@
     </div>
   </div>
 
-  <script src="/static/main.js?v=login-persist-1" defer></script>
+  <script src="/static/main.js?v=login-persist-1-yai-ux-20261015-1" defer></script>
+  
+  <script src="/static/telemetry_tracker.js?v=telemetry-v2-20261028-fix2" defer></script>
 
   {% include 'chatbot.html' %}
-  <script src="/static/chatbot.js"></script>
+  <script src="/static/chatbot.js?v=yai-ux-20261015-1"></script>
 
   {% block extra_scripts %}{% endblock %}
+
+  <script>
+    (function() {
+      const globalLoader = document.getElementById('global-loader');
+      const syncPill = document.getElementById('sync-pill');
+      const syncText = document.getElementById('sync-text');
+
+      function markAsSynced() {
+        if (globalLoader) globalLoader.classList.add('hidden');
+        if (syncPill && syncText) {
+          syncPill.classList.add('synced');
+          syncText.textContent = 'Synced';
+          
+          setTimeout(() => {
+            if (syncPill.classList.contains('synced')) {
+              syncPill.style.opacity = '0';
+            }
+          }, 3000);
+        }
+      }
+
+      function markAsSyncing() {
+        if (globalLoader) globalLoader.classList.remove('hidden');
+        if (syncPill && syncText) {
+          syncPill.style.opacity = '1';
+          syncPill.classList.remove('synced');
+          syncText.textContent = 'Syncing...';
+        }
+      }
+
+      window.addEventListener('load', markAsSynced);
+
+      document.addEventListener('click', function(e) {
+        const link = e.target.closest('a');
+        
+        if (!link) return;
+        
+        const href = link.getAttribute('href');
+        
+        if (
+          !href || 
+          href.startsWith('#') || 
+          href.startsWith('javascript:') ||
+          link.target === '_blank' ||
+          link.hasAttribute('data-no-loader') ||
+          link.hasAttribute('download') ||
+          e.defaultPrevented ||
+          e.ctrlKey || e.metaKey || e.shiftKey || e.altKey
+        ) {
+          return;
+        }
+
+        markAsSyncing();
+      });
+    })();
+  </script>
 </body>
 </html>

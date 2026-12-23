@@ -1,68 +1,39 @@
-# Python cache
+# Python & virtual environment
+venv/
+.venv/
+env/
 __pycache__/
 *.pyc
 *.pyo
-*.pyd
 
-# Virtual environments
-venv/
-env/
-.venv/
-
-# Environment variables and secrets
+# Secrets & runtime environment files
 .env
-.env.local
-.env.production
+*.env
+!.env.example
 
-# Logs
-logs/
-*.log
-
-# Databases
+# Databases (keeps Python code in yard_logic/ safe)
 *.db
+*.db-shm
+*.db-wal
+*.db-journal
 *.sqlite
 *.sqlite3
+instance/
 
-# Local data / generated reports
-*.xlsx
-*.xls
-*.csv
-*.pdf
-*.docx
-~$*.xlsx
+# Archives, logs & generated report outputs (keeps reports.py safe)
+*.zip
+*.log
+logs/
+reports/
 
-# Windows / editor
-Thumbs.db
-desktop.ini
-.vscode/
-.idea/
+# Nested duplicate copy inside this folder
+/plateyard_ef_rebuild/
 
-# Backup files
-*.bak
-*.backup
-*backup*
-
-# Local scripts not needed on Vercel demo
-*.bat
-
-# Local Oracle / database sync scripts
-oracle_*.py
-*_oracle_*.py
-run_oracle*.bat
-run_*sync*.bat
-merge_order_tables_to_sqlite.py
-reset_database.py
-
-# Loose SQL/text scratch files
+# Stray local / backup / temp files
 .headers
 .mode
 .schema
 .tables
 SELECT
-CTL forward.txt
-New Text Document.txt
-Parallel toother bays- CTL.txt
-
-*.db-shm
-*.db-wal
-*.db-journal
+app.py backup.txt
+New Text Document*.txt

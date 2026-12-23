@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+
+{% block title %}Daily Dispatch Planning • Jindal Yard{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="/static/dispatch.css?v=20261014-auto-release-v23">
+{% endblock %}
+
+{% block content %}
+<section class="dispatch-page" aria-labelledby="dispatchTitle">
+  <header class="dispatch-hero">
+    <div>
+      <span class="dispatch-eyebrow">Plan-driven Dispatch</span>
+      <h1 id="dispatchTitle">Daily Dispatch Planning</h1>
+    </div>
+    <div class="dispatch-hero-actions">
+      <button id="dispatchRefresh" class="dispatch-btn dispatch-btn-secondary" type="button"><i data-lucide="refresh-cw"></i><span>Refresh Live Check</span></button>
+      <span id="dispatchUpdated" class="dispatch-updated" aria-live="polite">Waiting for plan…</span>
+    </div>
+  </header>
+
+  <section class="dispatch-quick-so dispatch-card" aria-labelledby="quickSoTitle">
+    <div class="dispatch-section-head">
+      <div>
+        <span class="dispatch-section-kicker">Quick Dispatch</span>
+        <h2 id="quickSoTitle">Build Truck Load</h2>
+      </div>
+      <button id="quickSoRefreshBtn" class="dispatch-btn dispatch-btn-secondary" type="button"><i data-lucide="refresh-cw"></i><span>Reload SO List</span></button>
+    </div>
+    <div class="dispatch-quick-body">
+      <div class="dispatch-user-truck-grid" aria-label="Quick Dispatch customer, vehicle and truck weight">
+        <div class="dispatch-field">
+          <span>1. Customer(s)</span>
+          <div id="quickCustomerPicker" class="dispatch-customer-picker">
+            <button id="quickCustomerButton" class="dispatch-customer-button" type="button" aria-expanded="false"><span>Select Customer(s)</span><i data-lucide="chevron-down"></i></button>
+            <div id="quickCustomerMenu" class="dispatch-customer-menu" hidden>
+              <input id="quickCustomerSearch" type="search" autocomplete="off" placeholder="Search customer…">
+              <div id="quickCustomerOptions" class="dispatch-customer-options"></div>
+            </div>
+          </div>
+          <div id="quickCustomerSelected" class="dispatch-customer-selected"></div>
+        </div>
+        <label class="dispatch-field">
+          <span>2. Vehicle Number</span>
+          <input id="quickVehicleNumber" type="text" maxlength="24" autocomplete="off" placeholder="CG13AB1234">
+        </label>
+        <div class="dispatch-field">
+          <span>3. Truck Weight (T)</span>
+          <input id="quickTargetWeight" type="text" inputmode="decimal" autocomplete="off" placeholder="40.00">
+          <small id="quickTruckRule" class="dispatch-truck-rule">Target ±1.00 T</small>
+          <label class="dispatch-odc-topup-toggle">
+            <input id="quickAllowShortWithOdc" type="checkbox">
+            <span><strong>ODC short-material top-up</strong><small>When ODC alone cannot complete the requested load, allow shorter / Normal plates from the selected destination pool.</small></span>
+          </label>
+        </div>
+      </div>
+      <div class="dispatch-quick-selector-grid">
+        <label class="dispatch-field dispatch-quick-field">
+          <span>4. SO No(s)</span>
+          <div class="dispatch-quick-combobox">
+            <i data-lucide="search"></i>
+            <input id="quickSoSearch" type="search" autocomplete="off" placeholder="Click to view SO Nos…" aria-controls="quickSoDropdown" aria-expanded="false">
+            <div id="quickSoDropdown" class="dispatch-quick-dropdown" hidden></div>
+          </div>
+        </label>
+        <div class="dispatch-quick-selection">
+          <span class="dispatch-quick-label">Selected SO Nos</span>
+          <div id="quickSoSelected" class="dispatch-quick-selected"><span class="dispatch-quick-placeholder">No SO selected</span></div>
+        </div>
+      </div>
+
+      <div id="quickSoStats" class="dispatch-quick-stats">
+        <div><small>Selected SOs</small><strong id="quickStatSelected">0</strong></div>
+        <div><small>Eligible FG</small><strong id="quickStatWeight">0.00 T</strong></div>
+        <div><small>Eligible Batches</small><strong id="quickStatBatches">0</strong></div>
+        <div><small>Optimized Load</small><strong id="quickStatTrucks">0.00 T</strong></div>
+        <div><small>Load Status</small><strong id="quickStatStatus">Select Customer</strong></div>
+      </div>
+
+      <div id="quickSoMessage" class="dispatch-message is-success" hidden></div>
+
+      <section id="quickSoResults" class="dispatch-quick-results" hidden aria-labelledby="quickSoResultsTitle">
+        <div class="dispatch-section-head compact">
+          <div><span class="dispatch-section-kicker">Optimizer</span><h2 id="quickSoResultsTitle">Requested Truck Load</h2></div>
+          <span id="quickSoResultCount" class="dispatch-result-count">—</span>
+        </div>
+        <div class="dispatch-table-wrap">
+          <table class="dispatch-table dispatch-active-table">
+            <thead><tr><th>Priority / DO</th><th>SO / Items</th><th>Customer / City</th><th>Load</th><th>Target Bin / LP</th><th>Finishing</th><th>Eligible Batches</th><th>Action</th></tr></thead>
+            <tbody id="quickSoLots"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <details id="quickCreatedSection" class="dispatch-card dispatch-collapsible dispatch-quick-created" hidden>
+        <summary><span><i data-lucide="truck"></i><strong>Quick Created DOs</strong></span><span id="quickCreatedCount" class="dispatch-count">0</span></summary>
+        <div class="dispatch-collapse-body"><div class="dispatch-table-wrap"><table class="dispatch-table dispatch-created-table"><thead><tr><th>DO / Created</th><th>Vehicle Number</th><th>SO / Items</th><th>Customer / City</th><th>Load / Loading</th><th>WhatsApp</th><th>Action</th></tr></thead><tbody id="quickCreatedBody"></tbody></table></div></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="dispatch-plan-upload" aria-labelledby="uploadTitle">
+    <div class="dispatch-section-head compact">
+      <div><span class="dispatch-section-kicker">Plan Dispatch</span><h2 id="uploadTitle">Upload Dispatch Plan</h2></div>
+    </div>
+    <form id="dispatchUploadForm" class="dispatch-upload-grid" enctype="multipart/form-data" novalidate>
+      <label class="dispatch-field"><span>Loading / Dispatch Date</span><input id="planLoadingDate" name="loading_date" type="date" required></label>
+      <label class="dispatch-file-drop" id="planDropZone" for="planFile">
+        <input id="planFile" name="file" type="file" accept=".xlsx,.csv,.xls" hidden>
+        <i data-lucide="file-spreadsheet"></i>
+        <span><strong>Choose Excel / CSV</strong></span>
+      </label>
+      <div id="planFileInfo" class="dispatch-file-info"><strong>No file selected</strong></div>
+      <button id="planUploadBtn" class="dispatch-btn dispatch-btn-primary dispatch-upload-btn" type="submit"><i data-lucide="upload"></i><span>Upload & Analyse Plan</span></button>
+    </form>
+  </section>
+
+  <div id="dispatchError" class="dispatch-message is-error" role="alert" hidden></div>
+  <div id="dispatchSuccess" class="dispatch-message is-success" role="status" hidden></div>
+
+  <section id="dispatchNoPlan" class="dispatch-no-plan" hidden>
+    <i data-lucide="calendar-x"></i><div><strong>No Dispatch Plan for this date</strong><span>Upload the Finishing dispatch plan to generate date-specific Delivery Order suggestions.</span></div>
+  </section>
+
+  <div id="dispatchPlanWorkspace" class="dispatch-workspace" hidden>
+    <section class="dispatch-plan-banner">
+      <div><span id="planDateLabel" class="dispatch-eyebrow">—</span><h2 id="planNameLabel">Daily Plan</h2><div class="dispatch-plan-meta"><span id="planVersionLabel">Version —</span><span id="planStatusBadge" class="dispatch-status">—</span><span id="planUploadedLabel">Uploaded —</span></div></div>
+      <div class="dispatch-plan-actions">
+        <button id="planReconcileBtn" class="dispatch-btn dispatch-btn-secondary" type="button"><i data-lucide="scan-search"></i><span>Recheck Live Yard</span></button>
+        <button id="planConfirmBtn" class="dispatch-btn dispatch-btn-success" type="button"><i data-lucide="send"></i><span>Confirm & Send to Finishing</span></button>
+        <button id="planRetryBtn" class="dispatch-btn dispatch-btn-warning" type="button" hidden><i data-lucide="rotate-cw"></i><span>Retry Preparation WhatsApp</span></button>
+      </div>
+    </section>
+
+    <section id="planUploadStats" class="dispatch-upload-stats" aria-label="Plan upload result">
+      <div><small>Rows Read</small><strong id="statRowsRead">0</strong></div>
+      <div><small>Material Rows Accepted</small><strong id="statMaterialAccepted">0</strong></div>
+      <div><small>Zero-Quantity Rows Ignored</small><strong id="statZeroPlanIgnored">0</strong></div>
+      <div><small>Invalid Rows</small><strong id="statInvalidRows">0</strong></div>
+    </section>
+
+    <section class="dispatch-summary" aria-label="Daily plan summary">
+      <article class="dispatch-stat"><span>Plan FG Weight</span><strong id="statPlanWeight">—</strong></article>
+      <article class="dispatch-stat"><span>Suggested DO Weight</span><strong id="statSuggestedWeight">—</strong></article>
+      <article class="dispatch-stat"><span>Suggested DOs</span><strong id="statSuggestedDos">—</strong></article>
+      <article class="dispatch-stat"><span>Created DOs</span><strong id="statCreatedDos">—</strong></article>
+      <article class="dispatch-stat"><span>Pending DOs</span><strong id="statPendingDos">—</strong></article>
+    </section>
+
+    <section class="dispatch-reconciliation dispatch-card" aria-labelledby="reconTitle">
+      <div class="dispatch-section-head">
+        <div><span class="dispatch-section-kicker">Plan Check</span><h2 id="reconTitle">Plan Reconciliation</h2></div>
+        <div id="reconStatusChips" class="dispatch-status-chips"></div>
+      </div>
+      <details id="reconDetails">
+        <summary>View Detailed Reconciliation</summary>
+        <div class="dispatch-table-wrap">
+          <table class="dispatch-table dispatch-recon-table">
+            <thead><tr><th>Plan Row / SO Item</th><th>Party / Destination</th><th>Plan FG</th><th>Suggested DO</th><th>Result</th></tr></thead>
+            <tbody id="reconBody"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section id="planTruckBuilder" class="dispatch-card dispatch-plan-truck-builder" aria-labelledby="planTruckTitle">
+      <div class="dispatch-section-head">
+        <div>
+          <span class="dispatch-section-kicker">User-Controlled Truck Builder</span>
+          <h2 id="planTruckTitle">Build Truck from Uploaded Plan</h2>
+        </div>
+        <button id="planTruckRefreshBtn" class="dispatch-btn dispatch-btn-secondary" type="button"><i data-lucide="refresh-cw"></i><span>Reload Plan SOs</span></button>
+      </div>
+      <div class="dispatch-quick-body">
+        <div class="dispatch-user-truck-grid" aria-label="Uploaded plan customer, vehicle and truck weight">
+          <div class="dispatch-field">
+            <span>1. Customer(s)</span>
+            <div id="planTruckCustomerPicker" class="dispatch-customer-picker">
+              <button id="planTruckCustomerButton" class="dispatch-customer-button" type="button" aria-expanded="false"><span>Select Customer(s)</span><i data-lucide="chevron-down"></i></button>
+              <div id="planTruckCustomerMenu" class="dispatch-customer-menu" hidden>
+                <input id="planTruckCustomerSearch" type="search" autocomplete="off" placeholder="Search customer…">
+                <div id="planTruckCustomerOptions" class="dispatch-customer-options"></div>
+              </div>
+            </div>
+            <div id="planTruckCustomerSelected" class="dispatch-customer-selected"></div>
+          </div>
+          <label class="dispatch-field">
+            <span>2. Vehicle Number</span>
+            <input id="planTruckVehicleNumber" type="text" maxlength="24" autocomplete="off" placeholder="CG13AB1234">
+          </label>
+          <div class="dispatch-field">
+            <span>3. Truck Weight (T)</span>
+            <input id="planTruckTargetWeight" type="text" inputmode="decimal" autocomplete="off" placeholder="40.00">
+            <small id="planTruckRule" class="dispatch-truck-rule">Target ±1.00 T</small>
+            <label class="dispatch-odc-topup-toggle">
+              <input id="planTruckAllowShortWithOdc" type="checkbox">
+              <span><strong>ODC short-material top-up</strong><small>When ODC alone cannot complete the requested load, allow shorter / Normal plates from the selected destination pool.</small></span>
+            </label>
+          </div>
+        </div>
+        <div class="dispatch-quick-selector-grid">
+          <label class="dispatch-field dispatch-quick-field">
+            <span>4. Plan SO No(s)</span>
+            <div class="dispatch-quick-combobox">
+              <i data-lucide="search"></i>
+              <input id="planTruckSoSearch" type="search" autocomplete="off" placeholder="Click to view Plan SO Nos…" aria-controls="planTruckSoDropdown" aria-expanded="false">
+              <div id="planTruckSoDropdown" class="dispatch-quick-dropdown" hidden></div>
+            </div>
+          </label>
+          <div class="dispatch-quick-selection">
+            <span class="dispatch-quick-label">Selected Plan SO Nos</span>
+            <div id="planTruckSelected" class="dispatch-quick-selected"><span class="dispatch-quick-placeholder">No SO selected</span></div>
+          </div>
+        </div>
+        <div class="dispatch-quick-stats">
+          <div><small>Selected SOs</small><strong id="planTruckStatSelected">0</strong></div>
+          <div><small>Eligible FG</small><strong id="planTruckStatWeight">0.00 T</strong></div>
+          <div><small>Eligible Batches</small><strong id="planTruckStatBatches">0</strong></div>
+          <div><small>Optimized Load</small><strong id="planTruckStatTrucks">0.00 T</strong></div>
+          <div><small>Load Status</small><strong id="planTruckStatStatus">Select Customer</strong></div>
+        </div>
+        <div id="planTruckMessage" class="dispatch-message is-success" hidden></div>
+        <section id="planTruckResults" class="dispatch-quick-results" hidden aria-labelledby="planTruckResultsTitle">
+          <div class="dispatch-section-head compact">
+            <div><span class="dispatch-section-kicker">Optimizer</span><h2 id="planTruckResultsTitle">Requested Plan Truck Load</h2></div>
+            <span id="planTruckResultCount" class="dispatch-result-count">—</span>
+          </div>
+          <div class="dispatch-table-wrap">
+            <table class="dispatch-table dispatch-active-table">
+              <thead><tr><th>Priority / DO</th><th>SO / Items</th><th>Customer / City</th><th>Load</th><th>Target Bin / LP</th><th>Finishing</th><th>Eligible Batches</th><th>Action</th></tr></thead>
+              <tbody id="planTruckLots"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="planComparisonCard" class="dispatch-card" hidden>
+      <div class="dispatch-section-head"><div><span class="dispatch-section-kicker">Version change</span><h2>Changes from Previous Plan</h2></div></div>
+      <div id="planComparisonBody" class="dispatch-comparison-grid"></div>
+    </section>
+
+    <section class="dispatch-controls" aria-label="Suggested DO search and filters">
+      <label class="dispatch-search"><i data-lucide="search"></i><input id="dispatchSearch" type="search" placeholder="Search DO, SO, item, customer, city, batch, bin, LP or vehicle…" autocomplete="off"></label>
+      <select id="dispatchTypeFilter" aria-label="Vehicle type"><option value="ALL">Normal + ODC</option><option value="Normal">Normal</option><option value="ODC">ODC</option></select>
+      <select id="dispatchBayFilter" aria-label="Bay"><option value="ALL">All bays</option></select>
+      <select id="dispatchLpFilter" aria-label="Loading point"><option value="ALL">All loading points</option></select>
+      <span id="dispatchResultCount" class="dispatch-result-count">—</span>
+    </section>
+
+    <section class="dispatch-table-section" aria-labelledby="suggestedTitle">
+      <div class="dispatch-section-head"><div><span class="dispatch-section-kicker">Preparation</span><h2 id="suggestedTitle">Plan Suggestions</h2></div></div>
+      <div class="dispatch-table-wrap"><table class="dispatch-table dispatch-active-table"><thead><tr><th>Priority / DO</th><th>SO / Items</th><th>Customer / City</th><th>Load</th><th>Target Bin / LP</th><th>Finishing</th><th>Live Check</th><th>Action</th></tr></thead><tbody id="dispatchLots"></tbody></table></div>
+    </section>
+
+    <details id="dispatchNtlSection" class="dispatch-card dispatch-collapsible">
+      <summary><span><i data-lucide="package-minus"></i><strong>Legacy NTL Suggestions</strong><small>NTL can be created as-is, moved to the Truck Builder with extra compatible SOs/customers, or multiple same-city NTLs can be clubbed.</small></span><span id="dispatchNtlCount" class="dispatch-count">0</span></summary>
+      <div class="dispatch-collapse-body">
+        <div class="dispatch-ntl-toolbar">
+          <div><strong>NTL completion options</strong><small><span id="dispatchNtlSelectedCount">0 selected</span> • Select NTLs with the same Ship to party City, then send them to Quick Truck Builder. You may add more compatible SOs there or keep any NTL and create its DO directly.</small></div>
+          <button id="dispatchNtlToBuilderBtn" class="dispatch-btn dispatch-btn-primary" type="button" disabled><i data-lucide="combine"></i><span>Add Selected NTLs to Truck Builder</span></button>
+        </div>
+        <div class="dispatch-table-wrap"><table class="dispatch-table dispatch-active-table"><thead><tr><th>Priority / DO</th><th>SO / Items</th><th>Customer / City</th><th>Load</th><th>Target Bin / LP</th><th>Finishing</th><th>Live Check</th><th>Action</th></tr></thead><tbody id="dispatchNtlBody"></tbody></table></div>
+      </div>
+    </details>
+
+    <section class="dispatch-confirm-strip" id="dispatchConfirmStrip">
+      <div><strong>Preparation Plan</strong></div>
+      <button id="planConfirmBtnBottom" class="dispatch-btn dispatch-btn-success" type="button"><i data-lucide="send"></i><span>Confirm & Send Preparation Plan</span></button>
+    </section>
+
+    <details id="dispatchIncompleteSection" class="dispatch-card dispatch-collapsible">
+      <summary><span><i data-lucide="package-x"></i><strong>Planning Exceptions</strong></span><span id="dispatchIncompleteCount" class="dispatch-count">0</span></summary>
+      <div class="dispatch-collapse-body"><div class="dispatch-table-wrap"><table class="dispatch-table dispatch-incomplete-table"><thead><tr><th>Ref</th><th>SO / Items</th><th>Customer / City</th><th>Weight</th><th>Bins</th><th>Reason</th><th>Details</th></tr></thead><tbody id="dispatchIncompleteBody"></tbody></table></div></div>
+    </details>
+
+    <section class="dispatch-card" aria-labelledby="createdTitle">
+      <div class="dispatch-section-head"><div><span class="dispatch-section-kicker">Actual DOs</span><h2 id="createdTitle">Created Delivery Orders <span id="dispatchCreatedCount" class="dispatch-count">0</span></h2></div></div>
+      <div class="dispatch-table-wrap"><table class="dispatch-table dispatch-created-table"><thead><tr><th>DO / Created</th><th>Vehicle Number</th><th>SO / Items</th><th>Customer / City</th><th>Load / Loading</th><th>WhatsApp</th><th>Action</th></tr></thead><tbody id="dispatchCreatedBody"></tbody></table></div>
+    </section>
+
+  </div>
+
+  <details id="dispatchLegacySection" class="dispatch-card dispatch-collapsible" hidden>
+    <summary><span><i data-lucide="archive"></i><strong>Legacy Created DO History</strong><small>Older records created before dated plan tracking was introduced</small></span><span id="dispatchLegacyCount" class="dispatch-count">0</span></summary>
+    <div class="dispatch-collapse-body"><div class="dispatch-table-wrap"><table class="dispatch-table dispatch-created-table"><thead><tr><th>DO / Created</th><th>Vehicle Number</th><th>SO / Items</th><th>Customer / City</th><th>Load / Loading</th><th>WhatsApp</th><th>Plan</th></tr></thead><tbody id="dispatchLegacyBody"></tbody></table></div></div>
+  </details>
+
+  <section class="dispatch-history dispatch-card" aria-labelledby="historyTitle">
+    <div class="dispatch-section-head"><div><span class="dispatch-section-kicker">History</span><h2 id="historyTitle">Daily Dispatch Plans</h2></div></div>
+    <div id="dispatchHistory" class="dispatch-history-list"><div class="dispatch-empty">No plan history yet.</div></div>
+  </section>
+</section>
+
+<!-- Vehicle Number modal retained for the existing legacy Suggested-DO workflow. Quick and uploaded-plan manual builders use the Vehicle Number entered above. -->
+<div id="vehicleModal" class="dispatch-modal" hidden aria-hidden="true">
+  <div class="dispatch-modal-backdrop" data-modal-cancel="vehicle"></div>
+  <section class="dispatch-modal-card" role="dialog" aria-modal="true" aria-labelledby="vehicleModalTitle">
+    <div class="dispatch-modal-head"><div><span class="dispatch-section-kicker">Create Delivery Order</span><h2 id="vehicleModalTitle">Enter Vehicle Number</h2></div><button type="button" class="dispatch-icon-btn" data-modal-cancel="vehicle" aria-label="Close">×</button></div>
+    <div id="vehicleModalContext" class="dispatch-modal-context"></div>
+    <label class="dispatch-field"><span>Vehicle Number *</span><input id="vehicleNumberInput" type="text" maxlength="24" autocomplete="off" placeholder="CG13AB1234" aria-describedby="vehicleNumberHelp vehicleNumberError"><small id="vehicleNumberHelp">Spaces and hyphens are okay. The system saves one clean uppercase format.</small></label>
+    <div id="vehicleNumberError" class="dispatch-inline-error" role="alert" hidden></div>
+    <div class="dispatch-modal-actions"><button id="vehicleCancelBtn" type="button" class="dispatch-btn dispatch-btn-secondary">Cancel</button><button id="vehicleConfirmBtn" type="button" class="dispatch-btn dispatch-btn-success">Confirm DO Created</button></div>
+  </section>
+</div>
+
+<div id="confirmPlanModal" class="dispatch-modal" hidden aria-hidden="true">
+  <div class="dispatch-modal-backdrop" data-modal-cancel="plan"></div>
+  <section class="dispatch-modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmPlanTitle">
+    <div class="dispatch-modal-head"><div><span class="dispatch-section-kicker">Freeze preparation plan</span><h2 id="confirmPlanTitle">Confirm Dispatch Preparation Plan</h2></div><button type="button" class="dispatch-icon-btn" data-modal-cancel="plan" aria-label="Close">×</button></div>
+    <div id="confirmPlanContext" class="dispatch-modal-context"></div>
+    <p class="dispatch-modal-note">After confirmation, the selected batch combinations will be frozen. A normal refresh will not replace those batches. The consolidated PDF and Excel working sheet will be sent to Finishing.</p>
+    <div class="dispatch-modal-actions"><button id="confirmPlanCancelBtn" type="button" class="dispatch-btn dispatch-btn-secondary">Cancel</button><button id="confirmPlanSendBtn" type="button" class="dispatch-btn dispatch-btn-success">Confirm & Send</button></div>
+  </section>
+</div>
+
+<div id="restoreModal" class="dispatch-modal" hidden aria-hidden="true">
+  <div class="dispatch-modal-backdrop" data-modal-cancel="restore"></div>
+  <section class="dispatch-modal-card" role="dialog" aria-modal="true" aria-labelledby="restoreTitle">
+    <div class="dispatch-modal-head"><div><span class="dispatch-section-kicker">Restore Suggested DO</span><h2 id="restoreTitle">Restore this DO?</h2></div><button type="button" class="dispatch-icon-btn" data-modal-cancel="restore" aria-label="Close">×</button></div>
+    <p class="dispatch-modal-note">The frozen plan will not be changed. The DO will return to Pending for the same plan version. Any WhatsApp already sent remains in the audit history.</p>
+    <div class="dispatch-modal-actions"><button id="restoreCancelBtn" type="button" class="dispatch-btn dispatch-btn-secondary">Cancel</button><button id="restoreConfirmBtn" type="button" class="dispatch-btn dispatch-btn-warning">Restore DO</button></div>
+  </section>
+</div>
+
+<div id="releaseReservedModal" class="dispatch-modal" hidden aria-hidden="true">
+  <div class="dispatch-modal-backdrop" data-modal-cancel="release"></div>
+  <section class="dispatch-modal-card dispatch-release-modal-card" role="dialog" aria-modal="true" aria-labelledby="releaseReservedTitle">
+    <div class="dispatch-modal-head"><div><span class="dispatch-section-kicker">Reserved Material Control</span><h2 id="releaseReservedTitle">Release Reserved Batches</h2></div><button type="button" class="dispatch-icon-btn" data-modal-cancel="release" aria-label="Close">×</button></div>
+    <div id="releaseReservedContext" class="dispatch-modal-context"></div>
+    <p class="dispatch-modal-note">Only batches that still exist as live FG material in the Google Sheet, have a physical bin, and are not MVT 601/641 can be released. Dispatched, missing or otherwise ineligible material stays locked. Releasing a batch does not delete or restore the original Created DO; it only removes that batch reservation so it can be used in a new truck load.</p>
+    <div id="releaseReservedMessage" class="dispatch-message is-error" hidden></div>
+    <div class="dispatch-modal-actions dispatch-release-actions"><button id="releaseReservedCancelBtn" type="button" class="dispatch-btn dispatch-btn-secondary">Cancel</button><button id="releaseReservedAllBtn" type="button" class="dispatch-btn dispatch-btn-secondary">Release All Available</button><button id="releaseReservedConfirmBtn" type="button" class="dispatch-btn dispatch-btn-warning">Release Selected</button></div>
+    <div class="dispatch-release-table-wrap">
+      <table class="dispatch-table dispatch-release-table">
+        <thead><tr><th>Batch</th><th>SO / Item</th><th>Weight</th><th>Live Bin</th><th>Reserved By</th><th>Vehicle</th><th>Live Check</th><th>Release</th></tr></thead>
+        <tbody id="releaseReservedBody"><tr><td colspan="8"><div class="dispatch-quick-loading">Loading reserved batches…</div></td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/dispatch.js?v=20261014-auto-release-v23" defer></script>
+{% endblock %}

@@ -22,6 +22,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
+import yard_google_sheets
+
 try:
     from twilio.rest import Client as TwilioClient
 except Exception:
@@ -64,7 +66,7 @@ DEFAULT_EMAIL_CC = [
 # Google Sheet CSV URL
 GOOGLE_SHEET_CSV_URL = os.environ.get(
     "YARD_SHEET_CSV_URL",
-    "https://docs.google.com/spreadsheets/d/1TPt1wTmOFj4ydC_cGS59DGCf4enFGoe-9J3LW-nbRzE/export?format=csv",
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTxQ6lvGiCCcl-qUuAI6QK6fc0wdp43bDmx75n9PMuEUi0WP29YdVW9Q2f36C1rpcerazhb4X2VSgl/pub?output=csv",
 )
 
 # SMTP
@@ -155,7 +157,7 @@ def _fetch_csv_rows(url: str, timeout: int = 45) -> List[Dict[str, str]]:
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
 
-    txt = raw.decode("utf-8", errors="replace")
+    txt = raw.decode("utf-8-sig", errors="replace")
     head = txt[:200].lower()
     if "<html" in head and "google" in head:
         return []
@@ -226,7 +228,12 @@ class DispatchRow:
 # =========================
 
 def build_dispatchable_rows_from_sheet(csv_url: str) -> List[DispatchRow]:
-    rows = _fetch_csv_rows(csv_url)
+    # This report always reads the PRIMARY Yard/SAP sheet. Route through the
+    # shared single-flight cache instead of downloading independently.
+    if csv_url == GOOGLE_SHEET_CSV_URL:
+        rows = yard_google_sheets.fetch_sheet_rows()
+    else:
+        rows = _fetch_csv_rows(csv_url)
     out: List[DispatchRow] = []
 
     for r in rows:
@@ -236,18 +243,18 @@ def build_dispatchable_rows_from_sheet(csv_url: str) -> List[DispatchRow]:
 
         batch = _pick_any(r, ["Batch"])
         slocation = _pick_any(r, ["SLocation", "S Location"])
-        bin_no = _pick_any(r, ["BinNo", "Batch Storage Bin", "BIN_NO", "BIN"])
-        v_thickness = _pick_any(r, ["V_THICKNESS", "BATCH-V_THICKNESS"])
-        v_width = _pick_any(r, ["V_WIDTH", "BATCH-V_WIDTH"])
-        v_length = _pick_any(r, ["V_LENGTH", "BATCH-V_LENGTH"])
-        v_pieces = _pick_any(r, ["V_PIECES", "BATCH-V_PIECES"])
-        qty = _pick_any(r, ["Qty", "QTY", "Weight", "WEIGHT"])
-        v_ext_grade = _pick_any(r, ["V_EXT_GRADE", "BATCH-P_EXT_GRADE", "P_EXT_GRADE"])
+        bin_no = _pick_any(r, ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Storage Bin"])
+        v_thickness = _pick_any(r, ["V_THICKNESS", "BATCH-V_THICKNESS", "Thickness", "V Thickness"])
+        v_width = _pick_any(r, ["V_WIDTH", "BATCH-V_WIDTH", "Width", "V Width"])
+        v_length = _pick_any(r, ["V_LENGTH", "BATCH-V_LENGTH", "Length", "V Length"])
+        v_pieces = _pick_any(r, ["V_PIECES", "BATCH-V_PIECES", "Pieces", "V Pieces"])
+        qty = _pick_any(r, ["Qty", "QTY", "Quantity", "Weight", "WEIGHT", "Qty(Wt)", "Qty Wt"])
+        v_ext_grade = _pick_any(r, ["V_EXT_GRADE", "EXT_GRADE", "BATCH-P_EXT_GRADE", "P_EXT_GRADE", "Grade"])
         so_no = _pick_any(r, ["SO No", "SO_NO", "SONo"])
         so_item_raw = _pick_any(r, ["SO_ITEM", "SO Item"])
         so_item = _extract_so_item(so_item_raw)
         sold_to_party = _pick_any(r, ["SoldToParty", "Sold-to Party"])
-        customer_name = _pick_any(r, ["CustomerName", "Customer Name", "Customer"])
+        customer_name = _pick_any(r, ["CustomerName", "Customer Name", "Customer", "Sold to party", "Sold-to Party Code"])
         shipping_destination = _pick_any(r, ["Shiping Destination", "Shipping Destination"])
         aging_days = _pick_any(r, ["Aging Days"])
         unres_stock = _pick_any(r, ["Unres. Stock", "Unres Stock", "Unres_Stock"])
@@ -255,11 +262,11 @@ def build_dispatchable_rows_from_sheet(csv_url: str) -> List[DispatchRow]:
         party_trnsp_co_trnsp = _pick_any(r, ["Party Trnsp/Co. Trnsp", "Party Trnsp Co Trnsp"])
         sold_to_party_2 = _pick_any(r, ["Sold to party"])
         ship_to_party = _pick_any(r, ["Ship to party"])
-        payment_status = _pick_any(r, ["Payment Status"])
+        payment_status = _pick_any(r, ["Payment Status", "PaymentStatus", "Payment Status SAP"])
         del_block = _pick_any(r, ["FI_Rel_text", "FI Rel text", "Del. Block"])
         planning_material = _pick_any(r, ["Planning Material"])
         qualityremark = _pick_any(r, ["QUALITYREMARK", "BATCH-V_QUALITYREMARK", "V_QUALITYREMARK"])
-        material = _pick_any(r, ["Material", "MaterialCode"])
+        material = _pick_any(r, ["Material Number", "Material_Number", "Material", "MaterialCode", "Material No"])
         sold_to_party_code = _pick_any(r, ["Sold-to Party Code", "Sold to Party Code"])
 
         qty_f = _safe_float(qty, 0.0)

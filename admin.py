@@ -1,16 +1,22 @@
-import sqlite3
+import yard_pg_db as sqlite3
+import threading
+
+_ADMIN_SCHEMA_READY = False
+_ADMIN_SCHEMA_LOCK = threading.Lock()
 from flask import request, jsonify, render_template, session, redirect, url_for
 from werkzeug.security import generate_password_hash
 
 def init_admin(db):
     """Upgrades the users table and creates the hardcoded admin."""
-    try:
-        db.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0")
-        db.execute("ALTER TABLE users ADD COLUMN is_approved INTEGER DEFAULT 0")
-        db.execute("ALTER TABLE users ADD COLUMN time_spent INTEGER DEFAULT 0")
-        db.commit()
-    except sqlite3.OperationalError:
-        pass # Columns already exist
+    global _ADMIN_SCHEMA_READY
+    if not _ADMIN_SCHEMA_READY:
+        with _ADMIN_SCHEMA_LOCK:
+            if not _ADMIN_SCHEMA_READY:
+                db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BIGINT DEFAULT 0")
+                db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approved BIGINT DEFAULT 0")
+                db.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS time_spent BIGINT DEFAULT 0")
+                db.commit()
+                _ADMIN_SCHEMA_READY = True
 
     admin_email = "swetabh.sinha@jindalsteel.in"
     admin = db.execute("SELECT * FROM users WHERE email=?", (admin_email,)).fetchone()
@@ -20,7 +26,7 @@ def init_admin(db):
             ("Swetabh Sinha (Admin)", admin_email, generate_password_hash("CAC2025"))
         )
         db.commit()
-    else:
+    elif not admin["is_admin"] or not admin["is_approved"]:
         db.execute("UPDATE users SET is_admin=1, is_approved=1 WHERE email=?", (admin_email,))
         db.commit()
 
@@ -52,9 +58,7 @@ def register_admin_routes(app, get_db_func):
 
     @app.post('/api/track_time')
     def track_time():
-        user_id = session.get('user_id')
-        if user_id:
-            db = get_db_func()
-            db.execute("UPDATE users SET time_spent = time_spent + 30 WHERE id=?", (user_id,))
-            db.commit()
-        return jsonify({"ok": True})
+        # Legacy endpoint: retained for old clients, but must not manufacture
+        # 30 seconds of usage whenever a page happens to be open.
+        # Historical auth.users.time_spent remains untouched.
+        return jsonify({"ok": True, "legacy_counter_disabled": True})

@@ -15,3 +15,4 @@ psycopg[binary]==3.2.12
 
 # Helpful on Windows for timezone data used by pandas/date parsing
 tzdata==2024.1
+reportlab

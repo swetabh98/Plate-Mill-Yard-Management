@@ -1,0 +1,289 @@
+/*
+ * Yard Command Centre -- additive, fully scoped presentation mode.
+ * Normal Yard Management page CSS and current crane configuration UI are untouched.
+ */
+#ef-crane-demo-panel .ef-crane-controls #efCraneRunYard {
+  flex: 1 1 100%; min-height: 38px; font-size: 12px; color: #fff;
+  border-color: #80611a; background: linear-gradient(110deg,#233f62,#406f91);
+}
+#ef-crane-demo-panel #efCraneExecutive {
+  flex: 1 1 100%; width: 100%; min-height: 41px; padding: 9px 12px;
+  border-radius: 9px; border: 1px solid #ca9c44; font-family: inherit; font-weight: 800; font-size: 12px;
+  color: #182a3c; background: linear-gradient(115deg,#ffd87b,#e6b85c);
+  cursor: pointer; letter-spacing: .1px;
+}
+#ef-crane-demo-panel #efCraneRunYard:hover,
+#ef-crane-demo-panel #efCraneExecutive:hover { filter: brightness(1.06); }
+
+.yard-exec-overlay, .yard-exec-overlay * { box-sizing: border-box; }
+.yard-exec-overlay[hidden] { display: none !important; }
+.yard-exec-overlay {
+  position: fixed; inset: 0; z-index: 2140000000; pointer-events: none;
+  font-family: 'Plus Jakarta Sans','Inter','Segoe UI',sans-serif;
+  color: #eaf2fc; font-size: 12px; line-height: 1.4;
+  --xec-paper: #eaf2fc; --xec-mute: #a5b8d0; --xec-line: rgba(143,172,206,.19);
+  --xec-panel: #132943; --xec-gold: #f3c46a; --xec-aqua: #46d5c5;
+}
+.yard-exec-overlay button, .yard-exec-overlay select { font: inherit; }
+.yard-exec-overlay button:focus-visible, .yard-exec-overlay select:focus-visible {
+  outline: 2px solid #f8ca69; outline-offset: 2px;
+}
+.yard-exec-backdrop {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 38% 25%,#1e3c5d 0%,#0e2037 48%,#081421 100%);
+}
+/* Move the ORIGINAL WebGL container into the executive stage while this view is open.
+   Do not create a second renderer or duplicate the 3D scene. */
+.yard-exec-stage-canvas { position:absolute;inset:0;z-index:1;pointer-events:auto; }
+body.yard-executive-open #yard-exec-overlay #canvas-container {
+  position:absolute !important; inset:0 !important; top:0 !important;
+  left:0 !important; right:0 !important; bottom:0 !important;
+  width:100% !important;height:100% !important;z-index:1 !important;
+  border:0 !important;border-radius:0 !important;
+  filter:saturate(.9) contrast(1.06) brightness(.88);
+  box-shadow:none !important;transition:none !important;pointer-events:auto;
+}
+.yard-exec-header,.yard-exec-kpis,.yard-exec-side,.yard-exec-bottom {
+  position: absolute; z-index: 4; pointer-events: auto;
+}
+.yard-exec-header {
+  top: 12px; left: 18px; right: 18px; height: 65px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 9px 16px; border: 1px solid var(--xec-line); border-radius: 15px;
+  background: linear-gradient(105deg,rgba(28,55,83,.98),rgba(14,30,49,.96));
+  box-shadow: 0 10px 24px rgba(0,0,0,.16);
+}
+.yard-exec-mark {
+  flex: 0 0 40px; height: 40px; display: grid; place-items: center;
+  color: #12223a; font-size: 16px; font-weight: 950; letter-spacing: -.6px;
+  border-radius: 11px; background: linear-gradient(145deg,#ffe29c,#d8a245);
+}
+.yard-exec-brand { min-width: 0; flex: 1 1 auto; }
+.yard-exec-brand small { display: block; font-size: 9px; font-weight: 800; color: #b6c8dc; letter-spacing: 1.2px; }
+.yard-exec-brand h1 {
+  margin: 1px 0; font-size: clamp(17px,1.65vw,25px);
+  line-height: 1.15; letter-spacing: -.65px; color: #f4f8ff;
+}
+.yard-exec-brand p { margin: 0; color: #a8bed4; font-size: 10px; }
+.yard-exec-mode {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 11px; color: #ffdb88; border: 1px solid rgba(243,196,106,.36);
+  background: rgba(243,196,106,.1); border-radius: 999px;
+  font-size: 10px; font-weight: 900; letter-spacing: .7px;
+}
+.yard-exec-mode::before { content:''; height: 7px; width: 7px; border-radius: 50%; background: #f3c46a; }
+.yard-exec-hdr-actions { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+.yard-exec-btn {
+  min-height: 37px; padding: 8px 12px; border: 1px solid var(--xec-line);
+  border-radius: 9px; background: #213a55; color: #eaf2fc;
+  cursor: pointer; white-space: nowrap; font-size: 11px; font-weight: 750;
+}
+.yard-exec-btn:hover { background: #305171; }
+.yard-exec-btn:disabled { opacity: .42; cursor: not-allowed; }
+.yard-exec-btn.is-primary { color: #15263a; border-color: #f4cf84; background: linear-gradient(120deg,#fbd88b,#dda94c); font-weight: 900; }
+.yard-exec-btn.is-stop { color: #ffd3d3; border-color: rgba(239,112,123,.32); background:#502838; }
+.yard-exec-btn.is-quiet { background: rgba(255,255,255,.05); }
+.yard-exec-btn[aria-pressed="false"] { opacity:.62; }
+.yard-exec-btn.is-close { min-width:76px; color:#fff; background:#2d4560; }
+#yardExecDetailsToggle { display:none; }
+
+.yard-exec-kpis {
+  top: 87px; left: 18px; right: 18px; height: 79px;
+  display: grid; grid-template-columns: repeat(4, minmax(0,1fr)) minmax(140px, .86fr); gap: 11px;
+}
+.yard-exec-kpi {
+  min-width: 0; padding: 11px 15px; border-radius: 13px;
+  background: linear-gradient(135deg,rgba(34,64,95,.96),rgba(16,39,65,.97));
+  border: 1px solid var(--xec-line); box-shadow: 0 6px 18px rgba(0,0,0,.09);
+}
+.yard-exec-kpi .yard-exec-kpi-label {
+  display: block; font-size: 9px; font-weight: 800; color: #aebed1; letter-spacing: .85px;
+  text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.yard-exec-kpi strong { display:block; font-size: 29px; font-weight: 850; line-height: 1.26; color: #fff; font-variant-numeric:tabular-nums; }
+.yard-exec-kpi:nth-child(3) strong { color: #6ee1ca; }
+.yard-exec-kpi:nth-child(4) strong { color: #f0c879; }
+.yard-exec-data-card {
+  display: flex; flex-direction: column; justify-content:center; gap:4px;
+  background: rgba(8,24,41,.94); border:1px solid rgba(243,196,106,.22);
+  border-radius: 13px; padding: 10px 14px; min-width:0;
+}
+.yard-exec-data-card strong { color: #f6d48a; font-size: 10px; letter-spacing:.6px; }
+.yard-exec-data-card span { color: #a8bad0; font-size: 10px; line-height: 1.35; }
+
+.yard-exec-stage {
+  position: absolute; z-index: 3; pointer-events:none;
+  top: 178px; left: 18px; right: 374px; bottom: 94px;
+  pointer-events:auto;
+  border:1px solid rgba(177,200,225,.29); border-radius:18px;
+  overflow:hidden;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05),0 20px 55px rgba(0,0,0,.16);
+}
+.yard-exec-stage::before {
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  z-index:2;pointer-events:none;
+  background: linear-gradient(180deg,rgba(9,28,48,.17),transparent 18%,transparent 74%,rgba(10,25,46,.34));
+}
+.yard-exec-stage-head {
+  z-index:3;pointer-events:none;
+  position:absolute;left:14px;top:13px;max-width:calc(100% - 26px);
+  padding: 9px 12px; border-radius:10px;
+  color: #fff; text-shadow:0 1px 6px rgba(0,0,0,.6);
+  background: rgba(13,34,55,.78); border:1px solid rgba(217,232,249,.15);
+}
+.yard-exec-stage-head strong { display:block; font-size:12px; }
+.yard-exec-stage-head small { display:block; font-size:10px; color:#bcd0e7; }
+.yard-exec-stage-legend {
+  z-index:3;pointer-events:none;
+  position:absolute;left:14px;bottom:14px;max-width:calc(100% - 28px);
+  display:flex; gap:13px; flex-wrap:wrap; padding:9px 12px;
+  color:#dcebf8; background:rgba(11,29,47,.80); border-radius:10px;
+  border:1px solid rgba(217,232,249,.15);font-size:10px;font-weight:700;
+}
+.yard-exec-stage-legend span { display:flex;align-items:center;gap:6px; }
+.yard-exec-stage-legend i { width:9px;height:9px;border-radius:3px;background:#f4c65c; }
+.yard-exec-stage-legend .is-sg { background:#33cbbf; }
+.yard-exec-stage-legend .is-trail { background:#7b90ff; }
+
+.yard-exec-side {
+  top:178px;right:18px;bottom:94px;width:342px;min-width:0;
+  display:flex; flex-direction:column; gap:0;
+  border-radius:17px;background:rgba(17,37,60,.98);
+  border:1px solid rgba(164,188,215,.22);
+  box-shadow:0 24px 58px rgba(0,0,0,.28);
+  overflow:hidden;
+}
+.yard-exec-side-head {
+  flex:0 0 auto;padding:14px 15px 11px;
+  border-bottom:1px solid var(--xec-line);
+  background:linear-gradient(130deg,#254464,#1b334d);
+}
+.yard-exec-side-head h2 { margin:0 0 8px;font-size:14px;color:#fff; }
+.yard-exec-side-head .yard-exec-field { display:flex;gap:6px;align-items:center; }
+.yard-exec-side-head select {
+  width:100%;min-width:0;min-height:36px;padding:6px 8px;
+  border-radius:9px;background:#10253c;color:#eef4fe;
+  border:1px solid rgba(159,182,205,.28);font-size:12px;
+}
+.yard-exec-side-scroll { flex:1 1 auto;min-height:0;overflow-y:auto;padding:13px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#547795 transparent; }
+.yard-exec-section-head { display:flex;justify-content:space-between;gap:10px;align-items:center;margin:0 0 9px; }
+.yard-exec-section-head h3 { margin:0;text-transform:uppercase;font-size:10px;letter-spacing:1px;color:#afc5dc;font-weight:850; }
+.yard-exec-section-head small {font-size:10px;color:#8da9c2;}
+.yard-exec-bay-tiles { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:16px; }
+.yard-exec-bay {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;position:relative;
+  gap:3px;padding:10px 10px 12px;text-align:left;
+  background:#1b3853;border:1px solid rgba(134,173,209,.23);
+  border-radius:10px;color:#edf5fc;min-width:0;cursor:pointer;
+}
+.yard-exec-bay:hover,.yard-exec-bay.selected { border-color:#e9c075;background:#2b4967; }
+.yard-exec-bay-name { font-weight:800;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.yard-exec-bay-stats {font-size:9px;color:#b8c8d9;align-self:center;white-space:nowrap;}
+.yard-exec-bay-dot { position:absolute;left:10px;bottom:5px;width:17px;height:2px;border-radius:9px;background:#6b839c; }
+.yard-exec-bay-dot.in-motion {background:#55dabe;}.yard-exec-bay-dot.has-alert {background:#f0b85d;}
+.yard-exec-crane-list {max-height:190px;overflow:auto;display:grid;gap:6px;margin-bottom:16px;scrollbar-width:thin;}
+.yard-exec-crane {
+  width:100%;min-width:0;text-align:left;padding:9px 10px;border-radius:9px;
+  background:#152e49;color:#f1f7ff;border:1px solid rgba(137,167,200,.16);cursor:pointer;
+}
+.yard-exec-crane:hover,.yard-exec-crane.selected {border-color:#78b8dd;background:#1f3c59;}
+.yard-exec-crane-first {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.yard-exec-crane-first strong {font-size:11px;overflow-wrap:anywhere;}
+.yard-exec-crane-second {display:block;margin-top:4px;font-size:10px;color:#9fb5cc;}
+.yard-exec-pill {border-radius:99px;padding:3px 7px;line-height:1.1;font-size:9px;font-weight:850;white-space:nowrap;}
+.yard-exec-pill.parked {color:#c0cce0;background:#374f67;}
+.yard-exec-pill.running {color:#7bedd1;background:rgba(24,159,122,.17);}
+.yard-exec-pill.waiting,.yard-exec-pill.blocked {color:#ffd38c;background:rgba(222,144,57,.18);}
+.yard-exec-pill.completed {color:#b2f1cb;background:rgba(42,163,94,.18);}
+.yard-exec-detail-grid {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.15fr);gap:8px 12px;margin:0 0 17px;padding:12px;background:#0f253d;border:1px solid var(--xec-line);border-radius:9px;}
+.yard-exec-detail-grid dt {color:#94afc8;font-size:10px;}
+.yard-exec-detail-grid dd {margin:0;color:#eaf3ff;font-size:10px;font-weight:750;overflow-wrap:anywhere;text-align:right;}
+.yard-exec-feed-item {display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid rgba(156,185,216,.10);font-size:10px;color:#c4d5e7;}
+.yard-exec-feed-item span {color:#8aa6c2;font-variant-numeric:tabular-nums;}
+.yard-exec-empty {padding:13px;color:#9bb2ca;font-size:11px;line-height:1.5;text-align:center;}
+#yardExecDetailsClose {display:none;}
+.yard-exec-bottom {
+  left:18px;right:18px;bottom:14px;min-height:66px;
+  display:flex;align-items:center;gap:9px;padding:9px 13px;
+  border-radius:14px;border:1px solid rgba(154,188,216,.24);
+  background:linear-gradient(110deg,rgba(19,43,69,.99),rgba(9,24,41,.99));
+  box-shadow:0 11px 27px rgba(0,0,0,.20);
+}
+.yard-exec-bottom .yard-exec-btn {min-height:39px;}
+.yard-exec-bottom .yard-exec-divider {height:28px;width:1px;background:var(--xec-line);flex:0 0 auto;}
+.yard-exec-bottom-note {margin-left:auto;color:#99aec7;font-size:10px;line-height:1.5;max-width:250px;}
+.yard-exec-progress-wrap {height:4px;border-radius:5px;background:#1b3a56;overflow:hidden;margin-top:9px;}
+.yard-exec-progress {height:100%;width:0%;border-radius:5px;background:linear-gradient(90deg,#eeb758,#64d9c7);transition:width .20s linear;}
+
+@media(max-width:1260px){
+  .yard-exec-stage{right:337px;}
+  .yard-exec-side{width:305px;}
+  .yard-exec-bottom-note{display:none;}
+}
+@media(max-width:1090px){
+  .yard-exec-stage{left:14px;right:14px;}
+  #yardExecDetailsToggle{display:inline-flex;}
+  .yard-exec-side{z-index:8;right:14px;width:min(360px,calc(100vw - 28px));transform:translateX(calc(100% + 20px));transition:transform .24s ease;}
+  .yard-exec-overlay.yard-exec-details-open .yard-exec-side{transform:translateX(0);}
+  #yardExecDetailsClose{display:inline-flex;}
+  .yard-exec-kpis{left:14px;right:14px;grid-template-columns:repeat(4,minmax(0,1fr));}
+  .yard-exec-data-card{display:none;}
+  .yard-exec-header{left:14px;right:14px;}
+  .yard-exec-bottom{left:14px;right:14px;}
+}
+@media(max-width:760px){
+  .yard-exec-header{top:8px;left:9px;right:9px;height:63px;padding:7px 9px;gap:8px;}
+  .yard-exec-mark{height:35px;flex-basis:35px;font-size:13px;}
+  .yard-exec-brand h1{font-size:clamp(14px,3.6vw,19px);letter-spacing:-.35px;}
+  .yard-exec-brand small{font-size:8px;letter-spacing:.6px;}
+  .yard-exec-brand p{display:none;}
+  .yard-exec-mode{display:none;}
+  .yard-exec-hdr-actions{gap:5px;}
+  .yard-exec-hdr-actions .yard-exec-btn{padding:8px;min-height:35px;font-size:10px;}
+  .yard-exec-kpis{top:80px;left:9px;right:9px;height:67px;gap:7px;grid-template-columns:repeat(4,minmax(100px,1fr));overflow-x:auto;scrollbar-width:none;}
+  .yard-exec-kpis::-webkit-scrollbar{display:none;}
+  .yard-exec-kpi{padding:8px 10px;border-radius:10px;}
+  .yard-exec-kpi strong{font-size:23px;}
+  .yard-exec-kpi .yard-exec-kpi-label{font-size:8px;}
+  .yard-exec-data-card{display:none;}
+  .yard-exec-stage{left:9px;right:9px;top:156px;bottom:100px;border-radius:12px;}
+  .yard-exec-stage-head{top:9px;left:9px;padding:7px 9px;}
+  .yard-exec-stage-legend{bottom:9px;left:9px;padding:7px 8px;gap:9px;}
+  .yard-exec-bottom{left:9px;right:9px;bottom:8px;min-height:75px;max-height:84px;overflow-x:auto;overflow-y:hidden;gap:6px;padding:8px;scrollbar-width:thin;}
+  .yard-exec-bottom .yard-exec-btn{flex:0 0 auto;min-height:40px;padding:8px 10px;font-size:11px;}
+  .yard-exec-bottom .yard-exec-divider{display:none;}
+  .yard-exec-side{top:auto;bottom:91px;left:9px;right:9px;width:auto;height:min(65dvh,570px);border-radius:15px;transform:translateY(calc(100% + 100px));}
+  .yard-exec-overlay.yard-exec-details-open .yard-exec-side{transform:translateY(0);}
+  .yard-exec-side-head{padding:10px 12px;}
+  .yard-exec-side-scroll{padding:10px 12px;}
+}
+@media(max-width:410px){
+  .yard-exec-brand h1{font-size:13px;}
+  .yard-exec-brand small{font-size:7px;}
+  .yard-exec-header{gap:6px;}
+  .yard-exec-hdr-actions .yard-exec-btn{padding:7px 6px;font-size:9px;}
+  .yard-exec-stage-legend{font-size:9px;gap:7px;}
+}
+@media(max-height:620px) and (min-width:761px){
+  .yard-exec-header{top:7px;height:52px;}
+  .yard-exec-kpis{top:65px;height:60px;}
+  .yard-exec-kpi{padding:6px 12px;}.yard-exec-kpi strong{font-size:22px;}
+  .yard-exec-stage,.yard-exec-side{top:133px;bottom:79px;}
+  .yard-exec-bottom{bottom:7px;min-height:59px;}
+}
+@media(prefers-reduced-motion:reduce){.yard-exec-overlay *,body.yard-executive-open #yard-exec-overlay #canvas-container{transition:none!important;animation:none!important;}}
+
+/* Extra-small phones: preserve the full title and essential Exit/Details actions. */
+@media(max-width:360px){
+  .yard-exec-header .yard-exec-brand small{display:none;}
+  .yard-exec-header .yard-exec-brand h1{font-size:14px;line-height:1.13;}
+  .yard-exec-header .yard-exec-mark{height:31px;flex-basis:31px;font-size:12px;}
+  .yard-exec-header #yardExecFullscreen{display:none;}
+  .yard-exec-header #yardExecDetailsToggle{padding:7px 6px;}
+  .yard-exec-header #yardExecClose{min-width:53px;padding:7px 6px;}
+}
+
+/* Prevent the mobile details drawer flashing onscreen when entering or resizing. */
+@media(max-width:1090px){
+  .yard-exec-overlay .yard-exec-side{transition:none!important;}
+}

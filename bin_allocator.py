@@ -5,12 +5,23 @@ import io
 import json
 import os
 import re
-import sqlite3
+import yard_pg_db as sqlite3
 import time
 import urllib.request
 from datetime import datetime, timezone, timedelta
 import threading
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import yard_google_sheets
+
+# The one and only default URL for the PRIMARY Yard/SAP Google Sheet used by
+# this module. Any csv_url that matches this (the default, unless an operator
+# explicitly overrides YARD_SHEET_CSV_URL to something else) is routed through
+# the shared yard_google_sheets cache instead of being downloaded here.
+_PRIMARY_SHEET_CSV_URL = os.environ.get(
+    "YARD_SHEET_CSV_URL",
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTxQ6lvGiCCcl-qUuAI6QK6fc0wdp43bDmx75n9PMuEUi0WP29YdVW9Q2f36C1rpcerazhb4X2VSgl/pub?output=csv",
+)
 
 # =============================================================================
 # Bin Allocator (Customer-first MixedLot-style Suggestion for UNASSIGNED)
@@ -227,7 +238,7 @@ def _is_thick_plate_mm(thk_mm: float) -> bool:
 DEFAULT_CONFIG: Dict[str, Any] = {
     "google_sheet_csv_url": os.environ.get(
         "YARD_SHEET_CSV_URL",
-        "https://docs.google.com/spreadsheets/d/1TPt1wTmOFj4ydC_cGS59DGCf4enFGoe-9J3LW-nbRzE/export?format=csv",
+        "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTxQ6lvGiCCcl-qUuAI6QK6fc0wdp43bDmx75n9PMuEUi0WP29YdVW9Q2f36C1rpcerazhb4X2VSgl/pub?output=csv",
     ),
     "sqlite_path": os.environ.get("YARD_SQLITE_DB", "yard_data.db"),
     "merged_table": os.environ.get("YARD_MERGED_TABLE", "oracle_ORDER_MERGED_T"),
@@ -485,11 +496,20 @@ def _seen_get_set(sqlite_path: str, item_ids: List[str]) -> Tuple[set, int]:
 # GoogleSheet -> item_id set / item->bin map
 # -----------------------------------------------------------------------------#
 def _fetch_csv_rows(url: str, timeout: int = 45) -> List[Dict[str, str]]:
+    if url == _PRIMARY_SHEET_CSV_URL:
+        # Same primary Yard/SAP sheet used everywhere else in the app —
+        # reuse the shared single-flight cache instead of downloading it
+        # independently here.
+        rows = yard_google_sheets.fetch_sheet_rows()
+        return [{k: (v if v is not None else "") for k, v in r.items()} for r in rows]
+
+    # Genuinely different / operator-overridden source: keep the original
+    # independent fetch behavior.
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
 
-    txt = raw.decode("utf-8", errors="replace")
+    txt = raw.decode("utf-8-sig", errors="replace")
     head = txt[:200].lower()
     if "<html" in head and "google" in head:
         return []
@@ -498,33 +518,70 @@ def _fetch_csv_rows(url: str, timeout: int = 45) -> List[Dict[str, str]]:
     return [{k: (v if v is not None else "") for k, v in r.items()} for r in csv.DictReader(buf)]
 
 
+SHEET_COLUMN_FALLBACKS: Dict[str, List[str]] = {
+    "Material/Plate ID": ["Material/Plate ID", "MaterialPlateID", "MaterialID", "MaterialNo", "MATERIAL_NO", "Material", "Material Number", "Material_Number", "Batch", "PK_Mat_batch"],
+    "MaterialPlateID": ["MaterialPlateID", "Material/Plate ID", "MaterialID", "Material Number", "Material", "Batch", "PK_Mat_batch"],
+    "MaterialID": ["MaterialID", "Material/Plate ID", "Material Number", "Material", "Batch", "PK_Mat_batch"],
+    "MaterialNo": ["MaterialNo", "Material Number", "Material_Number", "Material", "Batch", "PK_Mat_batch"],
+    "MATERIAL_NO": ["MATERIAL_NO", "Material Number", "Material_Number", "Material", "Batch", "PK_Mat_batch"],
+    "Material": ["Material", "Material Number", "Material_Number", "Material No", "MaterialNo", "Planning Material"],
+    "Material Number": ["Material Number", "Material_Number", "Material", "Material No", "MaterialNo", "Planning Material"],
+    "PlateID": ["PlateID", "Plate ID", "Batch", "PK_Mat_batch"],
+    "ItemID": ["ItemID", "Item ID", "Batch", "PK_Mat_batch", "Material Number"],
+    "ITEM_ID": ["ITEM_ID", "ItemID", "Batch", "PK_Mat_batch", "Material Number"],
+    "BinNo": ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Bin", "Storage Bin"],
+    "BIN_NO": ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Bin", "Storage Bin"],
+    "BIN": ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Bin", "Storage Bin"],
+    "Batch Storage Bin": ["Batch Storage Bin", "Batch_Storage_Bin", "BinNo", "BIN_NO", "BIN", "Bin", "Storage Bin"],
+    "CustomerName": ["CustomerName", "Customer Name", "Customer", "CUSTOMER_NAME", "am_CUSTOMER_NAME"],
+    "Customer": ["Customer", "CustomerName", "Customer Name", "CUSTOMER_NAME", "am_CUSTOMER_NAME"],
+    "Batch": ["Batch", "PK_Mat_batch", "PK Mat Batch"],
+    "PK_Mat_batch": ["PK_Mat_batch", "PK Mat Batch", "Batch"],
+}
+
+
+def _candidate_keys(key: str) -> List[str]:
+    aliases = SHEET_COLUMN_FALLBACKS.get(key, [key]) + [key]
+    out: List[str] = []
+    for alias in aliases:
+        if alias and alias not in out:
+            out.append(alias)
+    return out
+
+
+def _norm_sheet_key(key: str) -> str:
+    return str(key or "").strip().lower().replace(" ", "").replace("_", "").replace("-", "").replace(".", "").replace("/", "")
+
+
 def _gget(row: Dict[str, str], key: str) -> Optional[str]:
-    want = key.lower().replace(" ", "").replace("_", "")
-    for k, v in row.items():
-        kk = str(k).strip().lower().replace(" ", "").replace("_", "")
-        if kk == want:
-            return v
+    for candidate in _candidate_keys(key):
+        want = _norm_sheet_key(candidate)
+        for k, v in row.items():
+            if _norm_sheet_key(k) == want:
+                return v
     return None
+
+
+def _sheet_identifier_values(row: Dict[str, str]) -> List[str]:
+    keys = [
+        "Batch", "PK_Mat_batch", "PK Mat Batch",
+        "Material/Plate ID", "MaterialPlateID", "MaterialID",
+        "MaterialNo", "MATERIAL_NO", "Material", "Material Number",
+        "PlateID", "ItemID", "ITEM_ID",
+    ]
+    out: List[str] = []
+    for key in keys:
+        val = _as_str(_gget(row, key)).strip()
+        if val and val.lower() not in {x.lower() for x in out}:
+            out.append(val)
+    return out
 
 
 def _sheet_item_id_set(csv_url: str) -> set:
     rows = _fetch_csv_rows(csv_url)
     out = set()
     for r in rows:
-        item = (
-            _gget(r, "Material/Plate ID")
-            or _gget(r, "MaterialPlateID")
-            or _gget(r, "MaterialID")
-            or _gget(r, "MaterialNo")
-            or _gget(r, "MATERIAL_NO")
-            or _gget(r, "Material")
-            or _gget(r, "PlateID")
-            or _gget(r, "ItemID")
-            or _gget(r, "ITEM_ID")
-            or ""
-        )
-        item = _as_str(item).strip()
-        if item:
+        for item in _sheet_identifier_values(r):
             out.add(item.lower())
     return out
 
@@ -533,21 +590,9 @@ def _sheet_item_bin_map(csv_url: str) -> Dict[str, str]:
     rows = _fetch_csv_rows(csv_url)
     m: Dict[str, str] = {}
     for r in rows:
-        item = (
-            _gget(r, "Material/Plate ID")
-            or _gget(r, "MaterialPlateID")
-            or _gget(r, "MaterialID")
-            or _gget(r, "Material")
-            or _gget(r, "PlateID")
-            or _gget(r, "ItemID")
-            or _gget(r, "ITEM_ID")
-            or ""
-        )
-        item = _as_str(item)
-        if not item:
-            continue
         bin_raw = (
-            _gget(r, "BinNo")
+            _gget(r, "Batch Storage Bin")
+            or _gget(r, "BinNo")
             or _gget(r, "BIN_NO")
             or _gget(r, "Bin")
             or _gget(r, "BIN")
@@ -556,7 +601,8 @@ def _sheet_item_bin_map(csv_url: str) -> Dict[str, str]:
         b = _canon_bin(_as_str(bin_raw))
         if not b:
             continue
-        m[item.strip().lower()] = b
+        for item in _sheet_identifier_values(r):
+            m[item.strip().lower()] = b
     return m
 
 

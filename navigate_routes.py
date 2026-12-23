@@ -260,6 +260,10 @@ def register_navigate_routes(
         customer_name = (
             _as_str(_ci_get(matched_sheet_row, "CustomerName"))
             or _as_str(_ci_get(matched_sheet_row, "Customer"))
+            or _as_str(_ci_get(matched_sheet_row, "Sold to party Name"))
+            or _as_str(_ci_get(matched_sheet_row, "Ship to party Name"))
+            or _as_str(_ci_get(matched_sheet_row, "Sold to party"))
+            or _as_str(_ci_get(matched_sheet_row, "Ship to party"))
         )
 
         if not customer_name:

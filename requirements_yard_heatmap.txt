@@ -1,0 +1,3 @@
+# New dependency used to verify the generated PDF's bookmarks and internal links
+# before it can be submitted to the WhatsApp Gateway.
+pypdf>=4.0

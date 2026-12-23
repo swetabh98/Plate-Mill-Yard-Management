@@ -326,10 +326,9 @@ document.addEventListener('DOMContentLoaded', () => {
    Logout is handled only by the explicit Logout button in base.html.
 */
 
-/* ── 6. Activity Tracker ── */
-setInterval(() => {
-  fetch('/api/track_time', { method: 'POST' }).catch(() => {});
-}, 30000);
+/* ── 6. Activity Tracker ──
+   Time is now measured only by telemetry_tracker.js (v2). This legacy
+   30-second unverified counter is deliberately disabled. */
 
 /* ── 7. Global Footer Marquee with Animated Counters ── */
 function __getBayFromBin(bin) {
@@ -499,8 +498,35 @@ async function updateGlobalFooterMarquee() {
   setTimeout(__setMarqueeDuration, 1300);
 }
 
+function __setupMarqueeReadPause() {
+  const marquee = document.getElementById('made-by-marquee');
+  const inner = document.getElementById('marqueeInner');
+  if (!marquee || !inner) return;
+
+  // Keep the ticker easy to read without changing its data or layout.
+  // Desktop: hover pauses. Touch: tap toggles pause/resume.
+  marquee.style.pointerEvents = 'auto';
+  marquee.style.cursor = 'default';
+  marquee.title = 'Hover to pause. On touch screens, tap to pause or resume.';
+
+  const pause = () => { inner.style.animationPlayState = 'paused'; };
+  const resume = () => { inner.style.animationPlayState = 'running'; };
+
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    marquee.addEventListener('mouseenter', pause);
+    marquee.addEventListener('mouseleave', resume);
+  } else {
+    let touchPaused = false;
+    marquee.addEventListener('click', () => {
+      touchPaused = !touchPaused;
+      touchPaused ? pause() : resume();
+    });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   updateGlobalFooterMarquee();
+  __setupMarqueeReadPause();
   setInterval(updateGlobalFooterMarquee, 15000);
 });
 

@@ -1,0 +1,167 @@
+{# templates/planning_otif.html #}
+{% extends "base.html" %}
+
+{% block title %}Planning & OTIF • Jindal Yard{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='planning_otif.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="planning-otif-page" data-page="planning-otif">
+  <header class="po-page-head">
+    <div>
+      <p class="po-eyebrow">Dispatch Planning</p>
+      <h1>Planning &amp; OTIF <span>(On Time In Full dispatch planning)</span></h1>
+      <p>Simple view to see which customer orders are ready, delayed, partly ready, or need finishing before dispatch.</p>
+    </div>
+    <div class="po-target-card">
+      <span>Simple Goal</span>
+      <strong>Dispatch more material by planning each customer order line clearly.</strong>
+    </div>
+  </header>
+
+  <div class="po-loading" id="poLoading">Loading Planning &amp; OTIF data…</div>
+  <div class="po-refresh-note" id="poRefreshNote">Auto refresh: every 60 seconds.</div>
+
+  <section class="po-kpi-grid" id="poKpis" aria-label="OTIF KPI cards"></section>
+
+  <section class="po-stack">
+    <article class="po-panel">
+      <div class="po-panel-head">
+        <div>
+          <h2>Customer Order Planner <span>(customer-wise and line-item-wise order list)</span></h2>
+          <p>This table shows every customer order line, how much is ready as Finished Goods, how much is still Work In Process, and what action is needed.</p>
+        </div>
+        <input id="poOrderSearch" type="search" placeholder="Search customer / SO / grade…" aria-label="Search customer order planner">
+      </div>
+      <div class="po-table-wrap po-table-wrap-large">
+        <table class="po-table po-table-wide" id="poOrderTable">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>SO No.<br><small>(Sales Order)</small></th>
+              <th>SO Item<br><small>(Line No.)</small></th>
+              <th>Grade<br><small>(Steel Grade)</small></th>
+              <th>Total Qty<br><small>(Tons)</small></th>
+              <th>FG Ready<br><small>(Finished Goods)</small></th>
+              <th>WIP Qty<br><small>(Work In Process)</small></th>
+              <th>Pending Qty<br><small>(Still Not Ready)</small></th>
+              <th>Finish By</th>
+              <th>Dispatch By</th>
+              <th>Delayed?</th>
+              <th>Status</th>
+              <th>Simple Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="po-panel">
+      <div class="po-panel-head">
+        <div>
+          <h2>NTL Completion <span>(Not Truck Load: loads below 32 tons)</span></h2>
+          <p>This table finds small balance quantities that can complete one 32 ton truck load quickly using Finished Goods or Work In Process material.</p>
+        </div>
+      </div>
+      <div class="po-table-wrap">
+        <table class="po-table" id="poNtlTable">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>SO No.<br><small>(Sales Order)</small></th>
+              <th>Ready Load<br><small>(FG tons)</small></th>
+              <th>More Qty Needed<br><small>to make 32 tons</small></th>
+              <th>FG Ready<br><small>(Finished Goods)</small></th>
+              <th>WIP Available<br><small>(Work In Process)</small></th>
+              <th>BTR<br><small>(Balance To Roll / finish)</small></th>
+              <th>Truck Fill %</th>
+              <th>Readiness</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="po-panel">
+      <div class="po-panel-head compact">
+        <div>
+          <h2>Rolling Planner <span>(rolling and finishing capacity view)</span></h2>
+          <p>All rolling capacity decisions are kept as “To be Decided” until the plant team finalizes the numbers.</p>
+        </div>
+      </div>
+      <div class="po-table-wrap po-table-wrap-small">
+        <table class="po-table" id="poRollingTable">
+          <thead>
+            <tr>
+              <th>Point</th>
+              <th>Value</th>
+              <th>Meaning in simple words</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="po-panel">
+      <div class="po-panel-head compact">
+        <div>
+          <h2>Reverse Planning Timeline <span>(start from dispatch date and plan backwards)</span></h2>
+          <p>This table shows when rolling, finishing, packing, and dispatch should happen for each customer order line.</p>
+        </div>
+      </div>
+      <div class="po-table-wrap po-table-wrap-small">
+        <table class="po-table" id="poTimelineTable">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>SO No.<br><small>(Sales Order)</small></th>
+              <th>Rolling Date</th>
+              <th>Finishing Date</th>
+              <th>Packing Date</th>
+              <th>Dispatch Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="po-panel">
+      <div class="po-panel-head compact">
+        <div>
+          <h2>Action Centre <span>(what the team should do next)</span></h2>
+          <p>This table gives simple action suggestions such as dispatch, finish, hold rolling, complete kit, or expedite delayed orders.</p>
+        </div>
+      </div>
+      <div class="po-table-wrap po-table-wrap-small">
+        <table class="po-table" id="poActionsTable">
+          <thead>
+            <tr>
+              <th>Priority</th>
+              <th>Area</th>
+              <th>Customer</th>
+              <th>SO No.<br><small>(Sales Order)</small></th>
+              <th>Qty<br><small>(Tons)</small></th>
+              <th>Action</th>
+              <th>Simple Message</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <section class="po-debug" id="poDebug" hidden></section>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{{ url_for('static', filename='planning_otif.js') }}" defer></script>
+{% endblock %}

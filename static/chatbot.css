@@ -764,3 +764,450 @@
   border-color: rgba(168,199,250,.1);
   color: #E3E2E6;
 }
+/* ============================================================
+   YAI FLOATING ASSISTANT UX ENHANCEMENTS
+   Safe above marquee, draggable by mouse/touch, responsive and
+   isolated from page layout. Existing chatbot theme rules remain.
+============================================================ */
+
+#yard-chatbot-wrapper {
+  /* JavaScript converts this fallback to left/top coordinates. */
+  bottom: 68px;
+  right: 24px;
+  z-index: 100100;
+  width: 65px;
+  height: 65px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#chatbot-toggle-btn {
+  position: relative;
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+#chatbot-toggle-btn:active,
+#yard-chatbot-wrapper.yai-dragging #chatbot-toggle-btn {
+  cursor: grabbing;
+}
+
+#yard-chatbot-wrapper.yai-dragging #chatbot-toggle-btn {
+  transition: box-shadow .15s ease, filter .15s ease;
+  filter: saturate(1.08);
+}
+
+#yard-chatbot-wrapper.yai-dragging .robot-icon {
+  animation-play-state: paused;
+}
+
+#chatbot-toggle-btn:hover .robot-icon {
+  filter: drop-shadow(0 0 10px var(--brand-glow, rgba(59,130,246,.25)));
+}
+
+#chatbot-toggle-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  border: 1px solid var(--brand-glow, rgba(59,130,246,.16));
+  pointer-events: none;
+  opacity: .18;
+  transform: scale(.94);
+  animation: yaiIdleHalo 4s ease-in-out infinite;
+}
+
+#yard-chatbot-wrapper.yai-dragging #chatbot-toggle-btn::after {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes yaiIdleHalo {
+  0%, 100% { opacity: .12; transform: scale(.94); }
+  50% { opacity: .55; transform: scale(1.05); }
+}
+
+/* Welcome bubble: closes automatically via chatbot.js after 12 seconds. */
+.yai-tooltip {
+  right: 82px;
+  bottom: 9px;
+  max-width: min(360px, calc(100vw - 110px));
+  min-width: 230px;
+  white-space: normal;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 16px;
+  pointer-events: auto;
+  animation: none;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity .32s ease,
+    visibility .32s ease,
+    transform .32s cubic-bezier(.16,1,.3,1),
+    background .3s ease,
+    border-color .3s ease,
+    color .3s ease;
+}
+
+.yai-tooltip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.yai-tooltip-main {
+  line-height: 1.35;
+}
+
+.yai-tooltip-hint {
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--brand-accent, #3B82F6);
+  opacity: .78;
+}
+
+.yai-tooltip-close {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 42, 67, .07);
+  color: currentColor;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: .7;
+  transition: opacity .18s ease, background .18s ease, transform .18s ease;
+}
+
+.yai-tooltip-close:hover {
+  opacity: 1;
+  background: rgba(15, 42, 67, .12);
+  transform: scale(1.06);
+}
+
+.yai-tooltip.yai-tooltip-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px) scale(.97);
+}
+
+/* If YAI is parked on the left half, show the bubble to its right. */
+#yard-chatbot-wrapper.yai-anchor-left .yai-tooltip {
+  left: 82px;
+  right: auto;
+}
+
+#yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  left: -7px;
+  right: auto;
+  border-width: 7px 7px 7px 0;
+  border-color: transparent #f8fafc transparent transparent;
+}
+
+/* Small hover label after the long greeting has disappeared. */
+.yai-hover-label {
+  position: absolute;
+  right: 78px;
+  bottom: 17px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: var(--surface, rgba(255,255,255,.92));
+  color: var(--text-primary, #0a1628);
+  border: 1px solid var(--surface-border, rgba(0,47,139,.1));
+  box-shadow: var(--shadow-card, 0 4px 18px rgba(10,22,40,.10));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity .18s ease, visibility .18s ease, transform .18s ease;
+}
+
+#yard-chatbot-wrapper.yai-anchor-left .yai-hover-label {
+  left: 78px;
+  right: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #yard-chatbot-wrapper.yai-welcome-dismissed:not(.yai-dragging):not(.yai-chat-is-open):hover .yai-hover-label {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+}
+
+/* The chat window is fixed to the viewport and placed by chatbot.js.
+   This lets YAI be dragged anywhere without pushing or reflowing pages. */
+#chatbot-window {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  width: min(400px, calc(100vw - 24px));
+  height: min(550px, calc(100dvh - 96px));
+  max-height: calc(100dvh - 24px);
+  z-index: 100110;
+}
+
+#chatbot-window.yai-chat-open {
+  display: flex;
+}
+
+#chatbot-send:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+/* Theme-aware arrow direction when tooltip is shown on the right. */
+[data-theme="dark"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent rgba(15, 26, 50, 0.95) transparent transparent;
+}
+[data-theme="industrial-neo"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent #fff transparent transparent;
+}
+[data-theme="industrial-neo-dark"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent #1a1d23 transparent transparent;
+}
+[data-theme="frosted-glass"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent rgba(255,255,255,.7) transparent transparent;
+}
+[data-theme="frosted-glass-dark"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent rgba(30,27,75,.8) transparent transparent;
+}
+[data-theme="material3"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent #FFFFFF transparent transparent;
+}
+[data-theme="material3-dark"] #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip::after {
+  border-color: transparent #1A1C1E transparent transparent;
+}
+
+
+/* Keep the assistant out of the way while the mobile/tablet nav drawer is open. */
+body.mobile-nav-open #yard-chatbot-wrapper {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+
+@media (max-width: 767px) {
+  #yard-chatbot-wrapper {
+    width: 58px;
+    height: 58px;
+    bottom: 60px;
+    right: 14px;
+  }
+
+  #chatbot-toggle-btn {
+    width: 58px;
+    height: 58px;
+  }
+
+  .robot-icon {
+    font-size: 30px;
+  }
+
+  .yai-tooltip {
+    min-width: 0;
+    width: min(270px, calc(100vw - 90px));
+    max-width: min(270px, calc(100vw - 90px));
+    right: 72px;
+    bottom: 5px;
+    font-size: 12px;
+    padding: 10px 10px 10px 13px;
+  }
+
+  #yard-chatbot-wrapper.yai-anchor-left .yai-tooltip {
+    left: 72px;
+  }
+
+  .yai-hover-label {
+    display: none;
+  }
+
+  #chatbot-window {
+    width: min(390px, calc(100vw - 16px));
+    height: min(560px, calc(100dvh - 88px));
+    max-height: calc(100dvh - 16px);
+  }
+
+  #chatbot-header {
+    padding: 14px 16px;
+  }
+
+  #chatbot-messages {
+    padding: 14px;
+  }
+
+  #chatbot-input-area {
+    padding: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #chatbot-toggle-btn,
+  .robot-icon,
+  .yai-tooltip,
+  #chatbot-window {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* YAI 2.0 — scoped additions; do not affect any main page layout. */
+#chatbot-window.yai-expanded {
+  position: fixed !important;
+  left: max(calc(var(--nav-w, 240px) + 12px), calc((100vw + var(--nav-w, 240px) - min(1240px, 100vw - var(--nav-w, 240px) - 32px)) / 2)) !important;
+  top: max(12px, 3dvh) !important;
+  width: min(1240px, calc(100vw - var(--nav-w, 240px) - 32px)) !important;
+  height: min(88dvh, calc(100dvh - 90px)) !important;
+  max-height: calc(100dvh - 90px) !important;
+  right: auto !important;
+  bottom: auto !important;
+  z-index: 100110;
+}
+#chatbot-window .yai-subtitle {display:block;font-size:10px;font-weight:500;opacity:.82;}
+#chatbot-window .yai-header-actions {display:flex;gap:5px;margin-left:auto;margin-right:8px;}
+#chatbot-window .yai-header-actions button {cursor:pointer;border:0;color:inherit;background:rgba(255,255,255,.16);border-radius:9px;min-width:28px;min-height:28px;font-size:18px;}
+#chatbot-window #yai-tabs {display:flex;gap:5px;flex:0 0 auto;overflow-x:auto;padding:10px 12px 3px;}
+#chatbot-window #yai-tabs button {padding:6px 10px;font-size:12px;font-weight:700;border:0;border-radius:18px;background:transparent;color:inherit;cursor:pointer;opacity:.85;}
+#chatbot-window #yai-tabs .yai-tab-selected {background:var(--brand-accent,#176eab);color:white;opacity:1;}
+#chatbot-window #yai-shortcuts {display:flex;gap:6px;padding:8px 12px;overflow-x:auto;flex:0 0 auto;}
+#chatbot-window #yai-shortcuts button,#chatbot-window .yai-followups button {white-space:nowrap;border:1px solid var(--surface-border,#b7cad8);border-radius:16px;background:var(--surface,#f6f9fc);color:var(--text-primary,#1f3548);padding:7px 10px;font-size:11px;cursor:pointer;}
+#chatbot-window .chat-bot {max-width:100%;}
+#chatbot-window .yai-analysis {width:100%;margin-top:10px;min-width:0;}
+#chatbot-window .yai-results-tools {display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:6px 0;}
+#chatbot-window .yai-results-tools input {min-width:100px;flex:1;padding:7px;border:1px solid #b6c7d4;border-radius:9px;}
+#chatbot-window .yai-results-tools button,#chatbot-window .yai-pager button {border:1px solid #b6c7d4;border-radius:8px;background:var(--surface,#f8fafc);color:var(--text-primary,#102b42);padding:6px;cursor:pointer;font-size:11px;}
+#chatbot-window .yai-result-count {font-size:10px;opacity:.75;}
+#chatbot-window .yai-table-wrap {overflow-x:auto;max-height:270px;overflow-y:auto;}
+#chatbot-window .chat-data-table {min-width:640px;}
+#chatbot-window .chat-data-table th {position:sticky;top:0;}
+#chatbot-window .chat-data-table th button {border:0;color:inherit;background:transparent;font:inherit;cursor:pointer;}
+#chatbot-window .yai-pager {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:7px;font-size:11px;}
+#chatbot-window .yai-followups {display:flex;gap:6px;overflow-x:auto;margin-top:10px;}
+#chatbot-window #yai-mic {border:0;background:transparent;cursor:pointer;font-size:17px;min-width:26px;}
+#chatbot-window #yai-status {padding:5px 12px;font-size:10px;opacity:.75;flex-shrink:0;overflow-wrap:anywhere;}
+#chatbot-window .yai-history-items {display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid #c4d5e4;border-radius:10px;}
+#chatbot-window .yai-history-items button {text-align:left;background:transparent;border:0;cursor:pointer;color:inherit;}
+@media (max-width: 767px) {
+  #chatbot-window.yai-expanded {
+    left: 8px !important;
+    top: 12px !important;
+    width: calc(100vw - 16px) !important;
+    height: calc(100dvh - 86px) !important;
+    max-height: calc(100dvh - 86px) !important;
+  }
+  #chatbot-window #yai-shortcuts button { font-size: 10px; }
+}
+
+
+/* ===========================================================
+   YAI 2.0 NAVIGATION COLLISION FIX (2026-10-19)
+   The site-wide style.css styles EVERY <nav> as the fixed
+   240px sidebar. YAI tool tabs MUST NOT inherit it.
+   Scoped to chatbot-window only; no site layout changes.
+   =========================================================== */
+#chatbot-window {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+#chatbot-window *,
+#chatbot-window *::before,
+#chatbot-window *::after { box-sizing: border-box; }
+
+#chatbot-window #yai-tabs {
+  position: relative !important;
+  inset: auto !important;
+  left: auto !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  will-change: auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 44px;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 8px 12px 5px !important;
+  gap: 6px !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  z-index: auto !important;
+  transition: none !important;
+  scrollbar-width: thin;
+}
+#chatbot-window #yai-tabs > button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  white-space: nowrap;
+  color: var(--text-primary, #182d4e);
+}
+#chatbot-window #yai-tabs > button.yai-tab-selected {
+  background: var(--brand-blue, #0047ab);
+  color: #fff;
+}
+#chatbot-window #yai-shortcuts {
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+#chatbot-window #chatbot-header,
+#chatbot-window #chatbot-input-area,
+#chatbot-window #yai-status { flex-shrink: 0; }
+#chatbot-window #chatbot-messages {
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+#chatbot-window #chatbot-input-area { min-width: 0; }
+#chatbot-window #chatbot-input { min-width: 0; width: 100%; }
+#chatbot-window #chatbot-header { min-width: 0; }
+#chatbot-window #chatbot-header > span { min-width: 0; }
+#chatbot-window #yai-status { line-height: 1.35; }
+@media (max-width: 479px) {
+  #chatbot-window #chatbot-header { padding: 10px 12px; gap: 4px; }
+  #chatbot-window #chatbot-header .yai-subtitle { font-size: 9px; }
+  #chatbot-window .yai-header-actions { gap: 3px; margin-right: 3px; }
+  #chatbot-window .yai-header-actions button { min-width: 26px; min-height: 26px; }
+  #chatbot-window #yai-tabs { padding: 7px 9px 4px !important; }
+  #chatbot-window #yai-tabs > button { font-size: 11px; padding: 6px 9px; }
+}

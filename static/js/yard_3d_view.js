@@ -3,44 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer';
 
-(function () {
-  const btn = document.getElementById('navToggle');
-  if (!btn) return;
-
-  const saved = localStorage.getItem('navCollapsed');
-  if (saved === '1') document.body.classList.add('nav-collapsed');
-
-  btn.addEventListener('click', () => {
-    document.body.classList.toggle('nav-collapsed');
-    localStorage.setItem(
-      'navCollapsed',
-      document.body.classList.contains('nav-collapsed') ? '1' : '0'
-    );
-
-    window.dispatchEvent(new Event('resize'));
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
-  });
-})();
-
-(function(){
-  const root = document.getElementById('filters');
-  const btn  = document.getElementById('filtersToggle');
-  if(!root || !btn) return;
-
-  const saved = localStorage.getItem('filtersCollapsed');
-  if (saved === '1') root.classList.add('filters-collapsed');
-
-  btn.addEventListener('click', () => {
-    root.classList.toggle('filters-collapsed');
-    localStorage.setItem(
-      'filtersCollapsed',
-      root.classList.contains('filters-collapsed') ? '1' : '0'
-    );
-
-    window.dispatchEvent(new Event('resize'));
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
-  });
-})();
+// Base navigation collapse and filter collapse are handled by base.html / page patch.
+// Do not bind duplicate handlers here, otherwise one click toggles twice.
 
 const YARD_WIDTH=3600, YARD_HEIGHT=2000;
 const BIN_FLOOR_THICKNESS=25, BIN_WALL_HEIGHT=560;
@@ -66,11 +30,81 @@ const PLATE_H    = 2;
 const LIVE_SEARCH_DELAY = 300;
 
 const normBin = (s) => String(s ?? '').toUpperCase().replace(/\s+/g,'').trim();
+
+// 3D defensive material exclusion. The backend is authoritative, but this
+// second guard prevents stale/legacy payloads or a future backend regression
+// from creating meshes for defective, mix-plate or end-cut material.
+const __3D_SPECIAL_CATEGORIES = new Set(['DEFECTIVE','PLATE_DEFECTIVE','COIL_DEFECTIVE','P_MIX','END_CUT']);
+const __3D_SPECIAL_ALIASES = {
+  P_DEF:'PLATE_DEFECTIVE', PLATE_DEF:'PLATE_DEFECTIVE',
+  C_DEF:'COIL_DEFECTIVE', COIL_DEF:'COIL_DEFECTIVE',
+  MIX:'P_MIX', MIX_PLATE:'P_MIX', MIX_PLATES:'P_MIX',
+  ENDCUT:'END_CUT', END_CUTS:'END_CUT'
+};
+function __canonical3DSpecialCategory(value){
+  let s = String(value ?? '').trim().toUpperCase().replace(/[-\s]+/g,'_').replace(/_+/g,'_');
+  s = __3D_SPECIAL_ALIASES[s] || s;
+  return __3D_SPECIAL_CATEGORIES.has(s) ? s : '';
+}
+function __raw3DPayload(item){
+  if(!item || typeof item !== 'object') return {};
+  if(item.raw_json_expanded && typeof item.raw_json_expanded === 'object') return item.raw_json_expanded;
+  if(item.raw_json && typeof item.raw_json === 'object') return item.raw_json;
+  if(typeof item.raw_json === 'string' && item.raw_json.trim()){
+    try{
+      const parsed = JSON.parse(item.raw_json);
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    }catch(_){ return {}; }
+  }
+  return {};
+}
+function __first3DValue(item, raw, keys){
+  for(const src of [item || {}, raw || {}]){
+    for(const key of keys){
+      const v = src[key];
+      if(v !== undefined && v !== null && String(v).trim() !== '') return v;
+    }
+  }
+  return '';
+}
+function __detect3DSpecialCategory(item){
+  const obj = (item && typeof item === 'object') ? item : {};
+  const specialKeys = ['special_category','Special_Category','SPECIAL_CATEGORY'];
+  const hasAuthoritativeField = specialKeys.some(k => Object.prototype.hasOwnProperty.call(obj, k));
+  if(hasAuthoritativeField){
+    const provided = __canonical3DSpecialCategory(__first3DValue(obj, {}, specialKeys));
+    if(provided) return provided;
+  }
+
+  const raw = __raw3DPayload(obj);
+  const pk = String(__first3DValue(obj, raw, ['pk_mat_batch','PK_Mat_batch','PK Mat Batch','PK_MAT_BATCH']) ?? '').trim().toUpperCase();
+  const mat = String(__first3DValue(obj, raw, ['material_number','Material Number','Material_Number','MATERIAL_NUMBER','Material','material']) ?? '').trim().toUpperCase();
+
+  if(mat === 'P_MIX' || mat.startsWith('P_MIX')) return 'P_MIX';
+  if(mat === 'P_ENDCUT' || mat.startsWith('P_ENDCUT') || mat === 'P_ENDUCT' || mat.startsWith('P_ENDUCT')) return 'END_CUT';
+
+  const combined = `${pk} ${mat}`;
+  const coilTokens = ['C_DEF','C_DEFCT','C_DEFECT','C_SCRAP-DEF','C_SCRAP_DEF','C SCRAP DEF'];
+  const plateTokens = ['P_DEF','P_DEFCT','P_DEFECT','P_SCRAP-DEF','P_SCRAP_DEF','P SCRAP DEF'];
+  if(coilTokens.some(token => combined.includes(token))) return 'COIL_DEFECTIVE';
+  if(plateTokens.some(token => combined.includes(token))) return 'PLATE_DEFECTIVE';
+  if(combined.includes('_DEF') || combined.includes('-DEF') || combined.includes('DEFECT') || combined.includes('DEFCT')) return 'DEFECTIVE';
+  return '';
+}
+function __is3DSpecialMaterial(item){ return !!__detect3DSpecialCategory(item); }
+
 const assignedByUpper = {};
 for (const k in assigned_bins) {
   const key = normBin(k);
   const list = Array.isArray(assigned_bins[k]) ? assigned_bins[k] : [];
-  assignedByUpper[key] = list.filter(it => normBin(it?.bin ?? it?.bin_code ?? it?.location) === key);
+  assignedByUpper[key] = list.map(it => {
+    const item = (it && typeof it === 'object') ? it : {};
+    if (__is3DSpecialMaterial(item)) return null;
+    const itemBin = normBin(item?.bin ?? item?.bin_code ?? item?.location ?? item?.Batch_Storage_Bin ?? item?.BatchStorageBin);
+    if (itemBin && itemBin !== key) return null;
+    if (itemBin) return item;
+    return { ...item, bin: key };
+  }).filter(Boolean);
 }
 const zones  = Array.isArray(layout_raw?.zones)  ? layout_raw.zones  : [];
 const labels = Array.isArray(layout_raw?.labels) ? layout_raw.labels : [];
@@ -78,6 +112,9 @@ const labels = Array.isArray(layout_raw?.labels) ? layout_raw.labels : [];
 let scene,camera,renderer,controls,labelRenderer,raycaster,mouse,tooltipEl,pinned=null,currentHover=null;
 const hoverables=[], itemMeshes=[];
 window.itemMeshes = itemMeshes;
+
+let __yardLabelsBuilt = false;
+const __yardLabelObjects = [];
 
 const binCenters={}, binMeshes={}, highlightRings={};
 const idToMeshes={};
@@ -176,6 +213,31 @@ const materialStatusColor = (s)=>{
 const plateMat = ()=> new THREE.MeshLambertMaterial({ color:0x1f85de, transparent:true, opacity:0.95 });
 const coilMat  = ()=> new THREE.MeshLambertMaterial({ color:0xf1c40f, transparent:false, opacity:1.0 });
 
+/* Performance: reuse geometry buffers instead of allocating a new large BufferGeometry
+   for every plate / coil / floor. Each mesh still keeps its own material so existing
+   per-item highlighting and filtering continue to work exactly as before. */
+const __boxGeometryCache = new Map();
+const __cylinderGeometryCache = new Map();
+const __q = (n)=> Math.round((Number(n) || 0) * 10) / 10;
+function getBoxGeometry(w, h, d){
+  const key = `${__q(w)}|${__q(h)}|${__q(d)}`;
+  let geo = __boxGeometryCache.get(key);
+  if(!geo){
+    geo = new THREE.BoxGeometry(w, h, d);
+    __boxGeometryCache.set(key, geo);
+  }
+  return geo;
+}
+function getCylinderGeometry(radius, length, segments=8){
+  const key = `${__q(radius)}|${__q(length)}|${segments}`;
+  let geo = __cylinderGeometryCache.get(key);
+  if(!geo){
+    geo = new THREE.CylinderGeometry(radius, radius, length, segments);
+    __cylinderGeometryCache.set(key, geo);
+  }
+  return geo;
+}
+
 const statusColorsToggle = document.getElementById('statusColorsToggle');
 const materialStatusToggle = document.getElementById('materialStatusToggle');
 const legendRowEl = document.getElementById('legendRow');
@@ -201,7 +263,8 @@ function bindLegendCollapse(){
   const card = document.getElementById('tools-card');
   const btn  = document.getElementById('legendToggle');
   const hint = document.getElementById('legendToggleHint');
-  if(!card || !btn) return;
+  if(!card || !btn || btn.__yardBound) return;
+  btn.__yardBound = true;
 
   const setState = (collapsed)=>{
     card.classList.toggle('collapsed', collapsed);
@@ -310,7 +373,28 @@ const bayFocusActiveChip  = document.getElementById('bayFocusActiveChip');
 const bayFocusActiveLabel = document.getElementById('bayFocusActiveLabel');
 const bayFocusCloseBtn    = document.getElementById('bayFocusCloseBtn');
 
+const binFocusSearch      = document.getElementById('binFocusSearch');
+const binFocusSelect      = document.getElementById('binFocusSelect');
+const binFocusApplyBtn    = document.getElementById('binFocusApplyBtn');
+const binFocusActiveChip  = document.getElementById('binFocusActiveChip');
+const binFocusActiveLabel = document.getElementById('binFocusActiveLabel');
+const binFocusCloseBtn    = document.getElementById('binFocusCloseBtn');
+const binFocusBtn              = document.getElementById('binFocusBtn');
+const binFocusBtnText          = document.getElementById('binFocusBtnText');
+const binFocusDropdown         = document.getElementById('binFocusDropdown');
+const binFocusDropdownSearch   = document.getElementById('binFocusDropdownSearch');
+const binFocusOptions          = document.getElementById('binFocusOptions');
+
+const customerFilterBtn        = document.getElementById('customerFilterBtn');
+const customerFilterBtnText    = document.getElementById('customerFilterBtnText');
+const customerFilterDropdown   = document.getElementById('customerFilterDropdown');
+const customerFilterSearch     = document.getElementById('customerFilterSearch');
+const customerFilterOptions    = document.getElementById('customerFilterOptions');
+
+let __customerVals = [];
+
 let __focusedBay = null;
+let __focusedBin = null;
 
 const BAY_OPTIONS = [
   { key: 'EF',     label: 'EF BAY'     },
@@ -398,6 +482,223 @@ function setBayFocus(bayKey){
   }
 }
 
+function getBinItemCount(binCode){
+  const B = normBin(binCode);
+  if(!B) return 0;
+  let count = 0;
+  for(const obj of itemMeshes){
+    const mesh = obj && obj.mesh;
+    const u = mesh && mesh.userData ? mesh.userData : {};
+    if(normBin(u.bin) === B) count++;
+  }
+  if(count > 0) return count;
+  const fromAssigned = Array.isArray(assignedByUpper?.[B]) ? assignedByUpper[B].length : 0;
+  return fromAssigned;
+}
+
+function getAvailableBinOptions(includeEmptyWhenNoLoaded = true){
+  // Only bins that actually exist in the current 3D layout (binCenters) may ever
+  // be surfaced to the Select Bin UI. Other sources (assignedByUpper, zones) are
+  // used only to discover candidate codes, never to add bins that aren't in the
+  // 3D layout.
+  const validBins = new Set();
+  Object.keys(binCenters || {}).forEach(k => { const b = normBin(k); if(b) validBins.add(b); });
+
+  const set = new Set();
+  Object.keys(binCenters || {}).forEach(k => { const b = normBin(k); if(b && validBins.has(b)) set.add(b); });
+  Object.keys(assignedByUpper || {}).forEach(k => { const b = normBin(k); if(b && validBins.has(b)) set.add(b); });
+  (zones || []).forEach(z => { const b = normBin(z?.bin || ''); if(b && validBins.has(b)) set.add(b); });
+  const all = Array.from(set)
+    .map(code => ({ code, count: getBinItemCount(code) }))
+    .sort((a,b)=>a.code.localeCompare(b.code, undefined, { numeric:true, sensitivity:'base' }));
+  const withItems = all.filter(x => x.count > 0);
+  return (withItems.length || !includeEmptyWhenNoLoaded) ? withItems : all;
+}
+
+function getAvailableBinCodes(){
+  return getAvailableBinOptions(true).map(x => x.code);
+}
+
+function getFilteredBinFocusOptions(){
+  const query = normBin(binFocusSearch ? binFocusSearch.value : '');
+  const all = getAvailableBinOptions(true);
+  if(!query) return all;
+  return all.filter(o => normBin(o.code).includes(query));
+}
+
+function resolveBinFocusInput(raw){
+  const q = normBin(raw);
+  if(!q) return '';
+  const all = getAvailableBinOptions(true);
+  const exact = all.find(o => normBin(o.code) === q);
+  if(exact) return exact.code;
+  const starts = all.filter(o => normBin(o.code).startsWith(q));
+  if(starts.length === 1) return starts[0].code;
+  const contains = all.filter(o => normBin(o.code).includes(q));
+  if(contains.length === 1) return contains[0].code;
+  return '';
+}
+
+function optionEsc(v){
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function placeFilterDropdown(anchor, dropdown, preferredWidth = 320){
+  if(!anchor || !dropdown) return;
+
+  const r = anchor.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const gap = 8;
+
+  const width = Math.min(Math.max(preferredWidth, r.width), vw - 24);
+  let left = r.left;
+  if(left + width > vw - 12) left = r.right - width;
+  left = Math.max(12, Math.min(left, vw - width - 12));
+
+  let top = r.bottom + gap;
+  let maxHeight = Math.min(360, vh - top - 12);
+
+  if(maxHeight < 180){
+    maxHeight = Math.min(360, r.top - gap - 12);
+    top = r.top - gap - maxHeight;
+  }
+
+  maxHeight = Math.max(160, maxHeight);
+  top = Math.max(12, Math.min(top, vh - maxHeight - 12));
+
+  dropdown.style.position = 'fixed';
+  dropdown.style.left = Math.round(left) + 'px';
+  dropdown.style.top = Math.round(top) + 'px';
+  dropdown.style.width = Math.round(width) + 'px';
+  dropdown.style.maxHeight = Math.round(maxHeight) + 'px';
+}
+
+function closeFilterDropdown(dropdown, button){
+  if(dropdown) dropdown.classList.remove('open');
+  if(button) button.setAttribute('aria-expanded', 'false');
+}
+
+function closeAllFilterCombos(){
+  closeFilterDropdown(binFocusDropdown, binFocusBtn);
+  closeFilterDropdown(customerFilterDropdown, customerFilterBtn);
+}
+
+function renderBinFocusUI(){
+  const query = normBin(binFocusDropdownSearch ? binFocusDropdownSearch.value : '');
+  const all = getAvailableBinOptions(true);
+  const opts = query ? all.filter(o => normBin(o.code).includes(query)) : all;
+
+  if(binFocusSelect){
+    const current = __focusedBin || binFocusSelect.value || '';
+    binFocusSelect.innerHTML = '<option value="">Select Bin</option>' +
+      (
+        all.length
+          ? all.map(o => `<option value="${optionEsc(o.code)}">${optionEsc(o.code)} (${o.count} item${o.count === 1 ? '' : 's'})</option>`).join('')
+          : '<option value="" disabled>No loaded bins found</option>'
+      );
+
+    if(current && all.some(o => o.code === current)){
+      binFocusSelect.value = current;
+    }
+  }
+
+  if(binFocusBtnText){
+    binFocusBtnText.textContent = __focusedBin
+      ? `${__focusedBin} (${getBinItemCount(__focusedBin)} items)`
+      : 'Select Bin';
+  }
+
+  if(binFocusOptions){
+    binFocusOptions.innerHTML = opts.length
+      ? opts.map(o => `
+          <button type="button" class="combo-option" data-bin="${optionEsc(o.code)}">
+            <span class="mono">${optionEsc(o.code)}</span>
+            <small>${o.count} item${o.count === 1 ? '' : 's'}</small>
+          </button>
+        `).join('')
+      : '<div class="combo-empty">No loaded bins found</div>';
+  }
+
+  if(__focusedBin){
+    if(binFocusActiveLabel) binFocusActiveLabel.textContent = __focusedBin;
+    if(binFocusActiveChip)  binFocusActiveChip.style.display = 'inline-flex';
+  }else{
+    if(binFocusActiveChip)  binFocusActiveChip.style.display = 'none';
+  }
+}
+
+function closeBinDetailPanelIfOpen(){
+  const panel = document.getElementById('bin-detail-panel');
+  if(!panel) return;
+  panel.classList.remove('open');
+  panel.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('bin-detail-open');
+}
+
+function clearBinFocus(options = {}){
+  const restoreView = options.restoreView !== false;
+  const closePanel = options.closePanel !== false;
+  const oldBin = __focusedBin;
+  __focusedBin = null;
+  if(binFocusSearch) binFocusSearch.value = '';
+  if(binFocusSelect) binFocusSelect.value = '';
+  renderBinFocusUI();
+  if(oldBin && highlightRings[oldBin]){
+    scene.remove(highlightRings[oldBin]);
+    delete highlightRings[oldBin];
+  }
+  showWallsNormal();
+  applyFilters();
+  if(closePanel) closeBinDetailPanelIfOpen();
+  if(restoreView) fitCamera();
+}
+
+function setBinFocus(binCode, options = {}){
+  const openDetails = options.openDetails === true;
+  const B = normBin(binCode);
+  if(!B){
+    clearBinFocus({ restoreView:true, closePanel:true });
+    return;
+  }
+  if(!binCenters[B]){
+    alert(`Bin ${B} not found in current 3D layout.`);
+    if(binFocusSelect) binFocusSelect.value = '';
+    return;
+  }
+
+  // A bin focus should not be blocked by an old bay focus selection.
+  __focusedBay = null;
+  renderBayFocusUI();
+
+  __focusedBin = B;
+  if(binFocusSearch) binFocusSearch.value = B;
+  if(binFocusSelect) binFocusSelect.value = B;
+  renderBinFocusUI();
+
+  clearHighlights();
+  setAllShellOpacity(0.05);
+  hideWallsForFocus();
+  applyFilters();
+  markBin(B);
+  focusOnBins([B]);
+
+  if(openDetails){
+    if(window.__openBinDetail){
+      window.__openBinDetail(B);
+    }else{
+      setTimeout(()=>{ if(window.__openBinDetail) window.__openBinDetail(B); }, 100);
+    }
+  }
+}
+
+window.__setBinFocus = setBinFocus;
+window.__clearBinFocus = clearBinFocus;
+
 const fiSel   = document.getElementById('fiRelFilter');
 const sbuSel  = document.getElementById('sbuRelFilter');
 const citySel = document.getElementById('customerCityFilter');
@@ -464,14 +765,15 @@ function getSelectedValues(sel){
 
 function populateDropdowns(){
   const allItems = [];
-  for(const b in assigned_bins){
-    const list = Array.isArray(assigned_bins[b]) ? assigned_bins[b] : [];
+  for(const b in assignedByUpper){
+    const list = Array.isArray(assignedByUpper[b]) ? assignedByUpper[b] : [];
     for(const it of list) allItems.push(it || {});
   }
   const fiVals   = _uniqSorted(allItems.map(it => it.FI_Rel_text ?? it.fi_rel_text ?? it.FI_REL_TEXT));
   const sbuVals  = _uniqSorted(allItems.map(it => it.SBU_RelStatus ?? it.sbu_rel_status ?? it.SBU_RELSTATUS));
   const cityVals = _uniqSorted(allItems.map(it => it.CustomerCity ?? it.customer_city ?? it.CUSTOMERCITY));
   const custVals = _uniqSorted(allItems.map(it => it.customer ?? it.Customer ?? it.CUSTOMER));
+  __customerVals = custVals;
   __customerCityMap = {};
   for(const it of allItems){
     const cust = _asStr(it.customer ?? it.Customer ?? it.CUSTOMER);
@@ -494,6 +796,7 @@ function populateDropdowns(){
   fill(fiSel, fiVals);
   fill(sbuSel, sbuVals);
   fill(custSel, custVals);
+  renderCustomerFilterCombo();
 
   function refreshCityOptions(){
     if(!citySel) return;
@@ -524,16 +827,135 @@ function populateDropdowns(){
   if(custSel && !custSel.__linkedCityHandler){
     custSel.__linkedCityHandler = true;
     custSel.addEventListener('change', ()=>{
-      if(citySel){
-        Array.from(citySel.options).forEach(o => o.selected = (o.value === 'all'));
+  if(citySel){
+    Array.from(citySel.options).forEach(o => o.selected = (o.value === 'all'));
+  }
+  refreshCityOptions();
+  renderCustomerFilterCombo();
+});
+  }
+}
+
+function renderCustomerFilterCombo(){
+  if(!customerFilterOptions || !custSel) return;
+
+  const selected = getSelectedValues(custSel);
+  const selectedSet = new Set(selected);
+  const q = String(customerFilterSearch ? customerFilterSearch.value : '').trim().toLowerCase();
+
+  const vals = (__customerVals || []).filter(v => {
+    if(!q) return true;
+    return String(v).toLowerCase().includes(q);
+  });
+
+  if(customerFilterBtnText){
+    customerFilterBtnText.textContent = selected.length
+      ? `${selected.length} selected`
+      : 'All Customers';
+  }
+
+  const allChecked = selected.length === 0;
+
+  customerFilterOptions.innerHTML = `
+    <label class="combo-check">
+      <input type="checkbox" data-customer="all" ${allChecked ? 'checked' : ''}>
+      <span>All Customers</span>
+    </label>
+    ${
+      vals.length
+        ? vals.map(v => `
+            <label class="combo-check">
+              <input type="checkbox" data-customer="${optionEsc(v)}" ${selectedSet.has(v) ? 'checked' : ''}>
+              <span>${optionEsc(v)}</span>
+            </label>
+          `).join('')
+        : '<div class="combo-empty">No matching customers</div>'
+    }
+  `;
+}
+
+function setCustomerFilterSelection(values){
+  if(!custSel) return;
+
+  const selectedSet = new Set(values || []);
+  Array.from(custSel.options).forEach(o => {
+    o.selected = selectedSet.size
+      ? selectedSet.has(o.value)
+      : (o.value === 'all');
+  });
+
+  custSel.dispatchEvent(new Event('change', { bubbles:true }));
+  renderCustomerFilterCombo();
+}
+
+function bindCustomerFilterCombo(){
+  if(!customerFilterBtn || !customerFilterDropdown || customerFilterBtn.__bound) return;
+  customerFilterBtn.__bound = true;
+
+  customerFilterBtn.addEventListener('click', (e)=>{
+    e.preventDefault();
+    e.stopPropagation();
+
+    const willOpen = !customerFilterDropdown.classList.contains('open');
+    closeAllFilterCombos();
+
+    if(willOpen){
+      customerFilterDropdown.classList.add('open');
+      customerFilterBtn.setAttribute('aria-expanded', 'true');
+      renderCustomerFilterCombo();
+      placeFilterDropdown(customerFilterBtn, customerFilterDropdown, 360);
+
+      setTimeout(()=>{
+        if(customerFilterSearch) customerFilterSearch.focus();
+      }, 0);
+    }
+  });
+
+  if(customerFilterSearch){
+    customerFilterSearch.addEventListener('input', ()=>{
+      renderCustomerFilterCombo();
+      placeFilterDropdown(customerFilterBtn, customerFilterDropdown, 360);
+    });
+
+    customerFilterSearch.addEventListener('keydown', (e)=>{
+      if(e.key === 'Escape'){
+        e.preventDefault();
+        closeFilterDropdown(customerFilterDropdown, customerFilterBtn);
       }
-      refreshCityOptions();
+    });
+  }
+
+  if(customerFilterOptions){
+    customerFilterOptions.addEventListener('change', (e)=>{
+      const cb = e.target && e.target.closest ? e.target.closest('input[data-customer]') : null;
+      if(!cb) return;
+
+      const value = cb.getAttribute('data-customer') || '';
+
+      if(value === 'all'){
+        setCustomerFilterSelection([]);
+        return;
+      }
+
+      let selected = getSelectedValues(custSel);
+
+      if(cb.checked){
+        if(!selected.includes(value)) selected.push(value);
+      }else{
+        selected = selected.filter(v => v !== value);
+      }
+
+      setCustomerFilterSelection(selected);
     });
   }
 }
 
 function init(){
   const container=document.getElementById('canvas-container'); tooltipEl=document.getElementById('tooltip');
+
+  // FIX: Force fixed positioning so base.html wrappers don't double-shift the canvas
+  container.style.position = 'fixed';
+
   scene=new THREE.Scene();
   scene.background=new THREE.Color(0xe9eef5);
   camera=new THREE.PerspectiveCamera(45,container.clientWidth/container.clientHeight,0.1,20000);
@@ -545,7 +967,7 @@ function init(){
     depth:true,
     premultipliedAlpha:true
   });
-  renderer.setPixelRatio(0.75);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.55));
   renderer.setSize(container.clientWidth,container.clientHeight);
   renderer.shadowMap.enabled=false;
   renderer.localClippingEnabled = true;
@@ -585,7 +1007,7 @@ function init(){
     z._effW = effW; z._effH = effH;
 
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(w_shell, BIN_FLOOR_THICKNESS, d_shell),
+      getBoxGeometry(w_shell, BIN_FLOOR_THICKNESS, d_shell),
       new THREE.MeshLambertMaterial({ color: 0xbfd4ff, transparent: true, opacity: 0.25, depthWrite: false })
     );
     floor.position.set(x, BIN_FLOOR_THICKNESS / 2, zz);
@@ -604,14 +1026,25 @@ function init(){
     if (items.length) { placeItemsInBin(items, z); }
   });
 
-  addAxisLabels(labels);
-  addBinLabels(zones);
+  // Build CSS2D labels lazily. Thousands of DOM labels are expensive, so keep
+  // them out of the page until the user explicitly enables Labels.
 
   const showShedCb0 = document.getElementById('showShed');
   if (showShedCb0) showShedCb0.checked = false;
 
-  buildShedAndPillars();
+  const showLabelsCb0 = document.getElementById('showLabels');
+  document.body.classList.toggle('labels-hidden', !(showLabelsCb0 && showLabelsCb0.checked));
+  if(showLabelsCb0 && showLabelsCb0.checked) ensureYardLabelsBuilt();
+  if (showLabelsCb0 && !showLabelsCb0.__bound) {
+    showLabelsCb0.__bound = true;
+    showLabelsCb0.addEventListener('change', () => {
+      document.body.classList.toggle('labels-hidden', !showLabelsCb0.checked);
+      if(showLabelsCb0.checked) ensureYardLabelsBuilt();
+      else removeYardLabels();
+    });
+  }
 
+  // Shed is heavy, so build it lazily only when the user enables it.
   if (shedGroup) shedGroup.visible = false;
 
   {
@@ -789,13 +1222,17 @@ function init(){
   window.addEventListener('resize',onResize,{passive:true});
   window.addEventListener('keydown',onKeyDown);
 
-  statusColorsToggle.addEventListener('change',()=>{
-    reapplyItemColors();
-    applyHighlightOnly();
-    renderLegend();
-    renderRightColorLegend();
-  });
+  // 1. Defensively check before adding listeners
+  if (statusColorsToggle) {
+    statusColorsToggle.addEventListener('change', () => {
+      reapplyItemColors();
+      applyHighlightOnly();
+      renderLegend();
+      renderRightColorLegend();
+    });
+  }
 
+  // 2. Material Status Dropdown Logic
   window.__matStatusSelected = new Set();
   (function initMaterialStatusDropdown(){
     const btn      = document.getElementById('materialStatusBtn');
@@ -805,6 +1242,11 @@ function init(){
     const badge    = document.getElementById('materialStatusBtnBadge');
 
     if(!btn || !dropdown || !optsList) return;
+
+    // FIX: Move the dropdown directly to the body. 
+    // This breaks it out of the #filters "backdrop-filter" CSS context 
+    // so that our bounding rectangle calculation correctly positions it on screen.
+    document.body.appendChild(dropdown);
 
     const keys = Object.keys(MATERIAL_STATUS_COLORS_RAW || {});
     optsList.innerHTML = keys.map(k => {
@@ -856,67 +1298,206 @@ function init(){
       applySelection();
     });
 
-    clearBtn?.addEventListener('click', e => {
-      e.stopPropagation();
-      window.__matStatusSelected.clear();
-      optsList.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
-      applySelection();
-    });
+    if (clearBtn) {
+      clearBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        window.__matStatusSelected.clear();
+        optsList.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+        applySelection();
+      });
+    }
 
+    // Toggle logic with preventDefault to ensure stable clicks
     btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
       e.stopPropagation();
-      const isOpen = dropdown.style.display === 'block';
-      if(isOpen){ dropdown.style.display = 'none'; return; }
 
+      const isOpen = dropdown.classList.contains('open') || dropdown.style.display === 'block';
+      if(isOpen){
+        dropdown.classList.remove('open');
+        dropdown.style.display = 'none';
+        return;
+      }
+
+      dropdown.classList.add('open');
       dropdown.style.visibility = 'hidden';
-      dropdown.style.display = 'block';
+      dropdown.style.display = 'flex';
+      dropdown.style.flexDirection = 'column';
 
       const btnRect = btn.getBoundingClientRect();
-      const ddW = dropdown.offsetWidth;
-      const ddH = dropdown.offsetHeight;
       const vw  = window.innerWidth;
       const vh  = window.innerHeight;
-      const gap = 6;
+      const gap = 8;
 
-      const maxDDW = Math.min(dropdown.offsetWidth, vw - 16);
+      const maxDDW = Math.min(Math.max(dropdown.offsetWidth || 280, 280), vw - 16);
       dropdown.style.maxWidth = maxDDW + 'px';
-      let left = btnRect.right - maxDDW;
+      dropdown.style.width = maxDDW + 'px';
+
+      let left = btnRect.left;
+      if(left + maxDDW > vw - 8) left = btnRect.right - maxDDW;
       if(left < 8) left = 8;
       if(left + maxDDW > vw - 8) left = vw - maxDDW - 8;
 
-      const maxDDH = Math.min(dropdown.offsetHeight, vh - 16);
+      const maxDDH = Math.min(420, vh - 16);
       dropdown.style.maxHeight = maxDDH + 'px';
+
       let top = btnRect.bottom + gap;
       if(top + maxDDH > vh - 8){
-        top = btnRect.top - maxDDH - gap;
+        top = btnRect.top - Math.min(maxDDH, btnRect.top - 16) - gap;
       }
       if(top < 8) top = 8;
 
-      dropdown.style.left = left + 'px';
-      dropdown.style.top  = top  + 'px';
+      dropdown.style.left = Math.round(left) + 'px';
+      dropdown.style.top  = Math.round(top)  + 'px';
+      dropdown.style.right = 'auto';
       dropdown.style.visibility = '';
     });
 
     document.addEventListener('click', e => {
-      if(!document.getElementById('materialStatusDropdownWrap')?.contains(e.target)){
-        dropdown.style.display = 'none';
+      const wrap = document.getElementById('materialStatusDropdownWrap');
+      // Because we moved the dropdown to the body, we also need to check if the click was inside the dropdown
+      if((wrap && wrap.contains(e.target)) || dropdown.contains(e.target)){
+        return;
       }
+      dropdown.classList.remove('open');
+      dropdown.style.display = 'none';
     });
   })();
 
-  timeline.addEventListener('change',()=>{ 
-    timelineDate = timeline.value ? new Date(timeline.value) : null; 
-    applyFilters(); 
-    updateDashboard(); 
-  });
-  timelineClear.addEventListener('click',()=>{ 
-    timeline.value=''; 
-    timelineDate=null; 
-    applyFilters(); 
-    updateDashboard(); 
-  });
+  // 3. Defensively check before adding timeline listeners
+  if (timeline) {
+    timeline.addEventListener('change',()=>{ 
+      timelineDate = timeline.value ? new Date(timeline.value) : null; 
+      applyFilters(); 
+      updateDashboard(); 
+    });
+  }
+  
+  if (timelineClear) {
+    timelineClear.addEventListener('click',()=>{ 
+      timeline.value=''; 
+      timelineDate=null; 
+      applyFilters(); 
+      updateDashboard(); 
+    });
+  }
 
   renderBayFocusUI();
+  renderBinFocusUI();
+
+  if(binFocusBtn && binFocusDropdown){
+  binFocusBtn.addEventListener('click', (e)=>{
+    e.preventDefault();
+    e.stopPropagation();
+
+    const willOpen = !binFocusDropdown.classList.contains('open');
+    closeAllFilterCombos();
+
+    if(willOpen){
+      binFocusDropdown.classList.add('open');
+      binFocusBtn.setAttribute('aria-expanded', 'true');
+
+      if(binFocusDropdownSearch){
+        binFocusDropdownSearch.value = '';
+      }
+      if(binFocusSearch){
+        binFocusSearch.value = '';
+      }
+
+      renderBinFocusUI();
+      placeFilterDropdown(binFocusBtn, binFocusDropdown, 330);
+
+      setTimeout(()=>{
+        if(binFocusDropdownSearch) binFocusDropdownSearch.focus();
+      }, 0);
+    }
+  });
+}
+
+if(binFocusDropdownSearch){
+  binFocusDropdownSearch.addEventListener('input', ()=>{
+    if(binFocusSearch) binFocusSearch.value = binFocusDropdownSearch.value;
+    renderBinFocusUI();
+    placeFilterDropdown(binFocusBtn, binFocusDropdown, 330);
+  });
+
+  binFocusDropdownSearch.addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter'){
+      e.preventDefault();
+
+      const raw = binFocusDropdownSearch.value;
+      const resolved = resolveBinFocusInput(raw);
+
+      if(resolved){
+        if(binFocusSearch) binFocusSearch.value = resolved;
+        if(binFocusSelect) binFocusSelect.value = resolved;
+
+        closeFilterDropdown(binFocusDropdown, binFocusBtn);
+        setBinFocus(resolved, { openDetails:true });
+      }else{
+        alert('Please select a valid loaded bin from the dropdown.');
+      }
+    }
+
+    if(e.key === 'Escape'){
+      e.preventDefault();
+      closeFilterDropdown(binFocusDropdown, binFocusBtn);
+    }
+  });
+}
+
+if(binFocusOptions){
+  binFocusOptions.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-bin]');
+    if(!btn) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const v = String(btn.getAttribute('data-bin') || '').trim();
+    if(!v) return;
+
+    if(binFocusSearch) binFocusSearch.value = v;
+    if(binFocusSelect) binFocusSelect.value = v;
+    if(binFocusDropdownSearch) binFocusDropdownSearch.value = v;
+
+    closeFilterDropdown(binFocusDropdown, binFocusBtn);
+    setBinFocus(v, { openDetails:true });
+  });
+}
+
+if(binFocusSelect){
+  binFocusSelect.addEventListener('change', (e)=>{
+    const v = e.target ? String(e.target.value || '').trim() : '';
+    if(!v) return;
+
+    if(binFocusSearch) binFocusSearch.value = v;
+    if(binFocusDropdownSearch) binFocusDropdownSearch.value = v;
+
+    setBinFocus(v, { openDetails:true });
+  });
+}
+
+document.addEventListener('click', (e)=>{
+  if(e.target && e.target.closest && e.target.closest('#binFocusCombo, #customerFilterCombo')){
+    return;
+  }
+  closeAllFilterCombos();
+});
+
+  if(binFocusCloseBtn){
+    const closeBinFocusFromChip = (e)=>{
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+      clearBinFocus({ restoreView:true, closePanel:true });
+      return false;
+    };
+    binFocusCloseBtn.addEventListener('pointerdown', closeBinFocusFromChip, true);
+    binFocusCloseBtn.addEventListener('mousedown', closeBinFocusFromChip, true);
+    binFocusCloseBtn.addEventListener('click', closeBinFocusFromChip, true);
+  }
 
   if(bayFocusBtn){
     bayFocusBtn.addEventListener('click', (e)=>{
@@ -960,6 +1541,7 @@ function init(){
   const showShedCb = document.getElementById('showShed');
   if(showShedCb){
     showShedCb.addEventListener('change', ()=>{
+      if(showShedCb.checked && !shedGroup) buildShedAndPillars();
       if(shedGroup) shedGroup.visible = !!showShedCb.checked;
     });
   }
@@ -1035,7 +1617,9 @@ function init(){
   perspControls = controls;
 
   populateDropdowns();
-  applyFilters();
+bindCustomerFilterCombo();
+renderCustomerFilterCombo();
+applyFilters();
 
   renderLegend();
   bindLegendCollapse();
@@ -1053,6 +1637,9 @@ function init(){
 
   animate();
   updateDashboard();
+  
+  // FIX: Force a resize calculation immediately to snap the canvas perfectly to the screen
+  setTimeout(onResize, 50);
 }
 
 function fitCamera(){
@@ -1071,11 +1658,18 @@ function onResize(){
   }
   updateDetailsStickyVars();
 }
-function animate(){
+let __lastRenderTs = 0;
+function animate(ts=0){
   requestAnimationFrame(animate);
+  // Keep interaction smooth enough while reducing GPU/CPU pressure on large yards.
+  // This is the biggest runtime win without changing existing behaviour or UI.
+  if(ts - __lastRenderTs < 50) return;
+  __lastRenderTs = ts;
   controls.update();
   renderer.render(scene,camera);
-  labelRenderer.render(scene,camera);
+  if(!document.body.classList.contains('labels-hidden') && __yardLabelsBuilt){
+    labelRenderer.render(scene,camera);
+  }
 }
 
 function tweenCamera(toPos, toTarget, ms=550){
@@ -1200,7 +1794,7 @@ function placeItemsInBin(items, zone) {
       const xPos = cx;
       const zPos = zStart + i * dz;
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r, coilLenX_base, 12),
+        getCylinderGeometry(r, coilLenX_base, 8),
         coilMat()
       );
       mesh.rotation.z = Math.PI / 2;
@@ -1217,7 +1811,7 @@ function placeItemsInBin(items, zone) {
       const xPos = cx;
       const zPos = zStart + (i + 0.5) * dz;
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r, coilLenX_base * 0.95, 12),
+        getCylinderGeometry(r, coilLenX_base * 0.95, 8),
         coilMat()
       );
       mesh.rotation.z = Math.PI / 2;
@@ -1234,7 +1828,7 @@ function placeItemsInBin(items, zone) {
       const xPos = cx;
       const zPos = zStart + (i + 1) * dz;
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r, coilLenX_base * 0.9, 12),
+        getCylinderGeometry(r, coilLenX_base * 0.9, 8),
         coilMat()
       );
       mesh.rotation.z = Math.PI / 2;
@@ -1283,7 +1877,7 @@ function placeItemsInBin(items, zone) {
       L = Math.max(40, L);
       W = Math.max(20, W);
 
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(L, thickness, W), plateMat());
+      const mesh = new THREE.Mesh(getBoxGeometry(L, thickness, W), plateMat());
       const jitter = (stackIndex % 3) * 1.2;
       const xPos = cx + (stackIndex % 2 === 0 ? jitter : -jitter);
       const zPos = cz + ((stackIndex + 1) % 2 === 0 ? jitter : -jitter);
@@ -1340,13 +1934,32 @@ function indexIdToMesh(idRaw, mesh) {
   if (!full) return;
   const U = full.toUpperCase();
   const COMPACT = U.replace(/[^A-Z0-9]+/g, '');
-  const DIGITS = U.replace(/[^0-9]+/g, '');
   const push = (k) => { if (!k) return; (idToMeshes[k] ||= []).push(mesh); };
   push('U:' + U);
   push('C:' + COMPACT);
-  if (DIGITS) push('D:' + DIGITS);
 }
 
+function trackYardLabelObject(obj){
+  if(!obj) return obj;
+  __yardLabelObjects.push(obj);
+  scene.add(obj);
+  return obj;
+}
+function ensureYardLabelsBuilt(){
+  if(__yardLabelsBuilt) return;
+  addAxisLabels(labels);
+  addBinLabels(zones);
+  __yardLabelsBuilt = true;
+}
+function removeYardLabels(){
+  if(!__yardLabelsBuilt) return;
+  while(__yardLabelObjects.length){
+    const obj = __yardLabelObjects.pop();
+    if(obj?.parent) obj.parent.remove(obj);
+    if(obj?.element?.remove) obj.element.remove();
+  }
+  __yardLabelsBuilt = false;
+}
 function addAxisLabels(labelsArr){
   const chip=(text)=>{ const el=document.createElement('div'); el.className='lbl'; el.setAttribute('data-role','label'); el.textContent=text; return el; };
   labelsArr.forEach(l=>{
@@ -1358,7 +1971,7 @@ function addAxisLabels(labelsArr){
     const z=(ly+(h?h/2:0))-(YARD_HEIGHT/2);
     const y=BIN_WALL_HEIGHT+36;
     const obj=new CSS2DObject(chip(text)); obj.position.set(x,y,z);
-    scene.add(obj);
+    trackYardLabelObject(obj);
   });
 }
 function addBinLabels(zs){
@@ -1372,7 +1985,7 @@ function addBinLabels(zs){
     el.classList.add('__bin_clickable');
     const obj=new CSS2DObject(el);
     obj.position.set(x, BIN_WALL_HEIGHT+20, zz);
-    scene.add(obj);
+    trackYardLabelObject(obj);
   });
 }
 
@@ -1541,6 +2154,7 @@ function onClick(e){
        e.target.closest('#dispatchDrawerBtn') ||
        e.target.closest('#dispatchBackdrop') ||
        e.target.closest('#bin-detail-panel') ||
+       e.target.closest('#tooltip') ||
        e.target.closest('#filters') ||
        e.target.closest('#tools-card')){
       return;
@@ -1549,31 +2163,9 @@ function onClick(e){
 
   raycaster.setFromCamera(mouse,camera);
   const hits=raycaster.intersectObjects(hoverables,true);
-  if(hits.length){
-    const obj=hits[0].object;
-    if(pinned===obj){ pinned=null; hideTooltip(); }
-    else{
-      pinned=obj;
-      const bin=String(obj.userData.bin||'').toUpperCase();
-      const items=obj.userData.items||assignedByUpper[bin]||[];
-      showTooltip(bin,items);
-    }
-    return;
-  }
 
-  const els = document.elementsFromPoint(lastMouseX,lastMouseY);
-  const RX = /(EF|AC)\d{2}[A-G]/i;
-  for(const el of els){
-    if(el && el.getAttribute && el.getAttribute('data-role')==='label'){
-      const txt = (el.textContent || '').trim();
-      const m = txt.match(RX);
-      if(m && window.__openBinDetail){
-        window.__openBinDetail(m[0].toUpperCase());
-        return;
-      }
-    }
-  }
-  pinned=null; hideTooltip();
+  pinned = null;
+  hideTooltip();
 }
 
 function positionTooltip(evt){
@@ -2014,13 +2606,26 @@ function showSearchMiniDetails(foundList){
 
   if(miniBody){
     miniBody.innerHTML = `
-      <div class="mini-row"><div class="mini-k">ID</div><div class="mini-v mono">${esc(id)}</div></div>
-      <div class="mini-row"><div class="mini-k">Customer</div><div class="mini-v">${esc(cust)}</div></div>
-      <div class="mini-row"><div class="mini-k">Customer City</div><div class="mini-v">${esc(city || '—')}</div></div>
-      <div class="mini-row"><div class="mini-k">Bin No</div><div class="mini-v mono">${esc(bin)}</div></div>
-      <div class="mini-row"><div class="mini-k">Type</div><div class="mini-v">${esc(type || '—')}</div></div>
-      <div class="mini-row"><div class="mini-k">From Top</div><div class="mini-v mono">${esc(pos.top)}</div></div>
-      <div class="mini-row"><div class="mini-k">From Bottom</div><div class="mini-v mono">${esc(pos.bottom)}</div></div>
+      <div class="mini-table-wrap">
+        <table class="mini-details-table">
+          <thead>
+            <tr>
+              <th>ID</th><th>Customer</th><th>City</th><th>Bin</th><th>Type</th><th>From Top</th><th>From Bottom</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">${esc(id)}</td>
+              <td>${esc(cust)}</td>
+              <td>${esc(city || '—')}</td>
+              <td class="mono">${esc(bin)}</td>
+              <td>${esc(type || '—')}</td>
+              <td class="mono">${esc(pos.top)}</td>
+              <td class="mono">${esc(pos.bottom)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     `;
   }
   if(miniBox) miniBox.style.display = 'block';
@@ -2038,11 +2643,16 @@ function hideDetails(){
   const b = document.getElementById('miniCloseBtn');
   if(!b || b.__bound) return;
   b.__bound = true;
-  b.addEventListener('click', (e)=>{
+  const closeOnly = (e)=>{
     e.preventDefault();
+    e.stopImmediatePropagation();
     e.stopPropagation();
     hideSearchMiniDetails();
-  }, true);
+    return false;
+  };
+  b.addEventListener('pointerdown', closeOnly, true);
+  b.addEventListener('mousedown', closeOnly, true);
+  b.addEventListener('click', closeOnly, true);
 })();
 
 function computeMixedLotBins(limit = 100){
@@ -2217,16 +2827,14 @@ function showMixedLotPanel(){
     return `
       <div class="ml-bin" data-ml-bin="${esc(b.bin)}">
         <div class="ml-hdr">
-          <div>
-            <strong>${esc(b.bin)}</strong>
-            <div class="meta">
-              <b>${b.customerCount}</b> customers • <b>${b.itemCount}</b> items<br>
-              ${customersUI}
-            </div>
+          <div class="ml-head-main">
+            <div class="ml-bin-title">${esc(b.bin)}</div>
+            <div class="ml-bin-summary"><b>${b.customerCount}</b> customers • <b>${b.itemCount}</b> items</div>
+            ${customersUI}
           </div>
           <div class="ml-actions">
             <button class="primary" data-ml-act="focus" data-bin="${esc(b.bin)}">Focus Bin</button>
-            <button data-ml-act="openbin" data-bin="${esc(b.bin)}">Open Bin Details</button>
+            <button data-ml-act="openbin" data-bin="${esc(b.bin)}">Open Details</button>
             <button data-ml-act="locate" data-ids="${esc(ids)}">Locate IDs</button>
             <button data-ml-act="copy" data-ids="${esc(ids)}">Copy IDs</button>
           </div>
@@ -2457,20 +3065,11 @@ function showDetailsCustomerWise(found=[], missing=[], titlePrefix='Details'){
           </div>
           <div class="meta"><b>${count}</b> item${count===1?'':'s'}</div>
         </div>
-        <div class="cust-colhdr">
-          <div class="cust-colhdr-inner">
-            <div class="cust-colhdr-scroll">
-              <table class="cust-colhdr-table">
-                ${headerCols}
-                ${headerRow}
-              </table>
-            </div>
-          </div>
-        </div>
         <div class="cust-body">
           <div class="cust-table-wrap">
             <table class="cust-table">
               ${headerCols}
+              ${headerRow}
               <tbody>${rows}</tbody>
             </table>
           </div>
@@ -2510,29 +3109,53 @@ function highlightIDs(idsRaw) {
     if ('depthWrite' in m.material) m.material.depthWrite = false;
     m.renderOrder = 9999;
   };
+  
   for (const raw of idsRaw) {
     const s = String(raw || '').trim();
     if (!s) continue;
-    const isDigits = /^\d+$/.test(s);
-    if (isDigits) {
-      const arr = idToMeshes['D:' + s] || [];
-      arr.forEach(add);
-    } else {
-      const U = s.toUpperCase();
-      const C = U.replace(/[^A-Z0-9]+/g, '');
-      (idToMeshes['U:' + U] || []).forEach(add);
-      (idToMeshes['C:' + C] || []).forEach(add);
-    }
+    
+    // Only use strict Upper and Compact matching
+    const U = s.toUpperCase();
+    const C = U.replace(/[^A-Z0-9]+/g, '');
+    (idToMeshes['U:' + U] || []).forEach(add);
+    (idToMeshes['C:' + C] || []).forEach(add);
   }
   return matchedMeshes;
 }
 
 function markBin(bin){
-  const B=String(bin||'').toUpperCase(); if(!B || highlightRings[B]) return;
-  const c=binCenters[B]; if(!c) return;
-  const outer=Math.min(c.w,c.h)*0.45, inner=outer*0.68;
-  const ring=new THREE.Mesh(new THREE.RingGeometry(inner,outer,24), new THREE.MeshBasicMaterial({color:0x00c2a8,transparent:true,opacity:0.95,side:THREE.DoubleSide}));
-  ring.rotation.x=-Math.PI/2; ring.position.set(c.x,(c.y||1)+2,c.z); scene.add(ring); highlightRings[B]=ring;
+  const B = String(bin || '').toUpperCase();
+  if(!B) return;
+
+  if(highlightRings[B]){
+    scene.remove(highlightRings[B]);
+    delete highlightRings[B];
+  }
+
+  const c = binCenters[B];
+  if(!c) return;
+
+  const outer = Math.min(c.w, c.h) * 0.45;
+  const inner = outer * 0.68;
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(inner, outer, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x00c2a8,
+      transparent: true,
+      opacity: 0.98,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false
+    })
+  );
+
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(c.x, BIN_FLOOR_THICKNESS + 6, c.z);
+  ring.renderOrder = 9998;
+
+  scene.add(ring);
+  highlightRings[B] = ring;
 }
 
 function clearHighlights(){
@@ -2572,21 +3195,6 @@ function focusOnBins(bins){
 document.getElementById('searchBtn')?.addEventListener('click',doSearch);
 document.getElementById('applyBtn')?.addEventListener('click',()=>{ applyFilters(); updateDashboard(); });
 document.getElementById('resetBtn')?.addEventListener('click', () => {
-  const ms = document.getElementById('materialStatusToggle');
-  if(ms) ms.checked = false;
-  window.__matStatusSelected = new Set();
-  const msOptsList = document.getElementById('materialStatusOptionsList');
-  if(msOptsList) msOptsList.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
-  const msBadge = document.getElementById('materialStatusBtnBadge');
-  if(msBadge){ msBadge.style.display='none'; msBadge.textContent=''; }
-  if (typeof setBayFocus === 'function') setBayFocus(null);
-  if (typeof __focusedBay !== 'undefined') __focusedBay = null;
-  const bfPanel = document.getElementById('bayFocusPanel');
-  if (bfPanel) bfPanel.style.display = 'none';
-  const bfChip = document.getElementById('bayFocusActiveChip');
-  if (bfChip) bfChip.style.display = 'none';
-  const searchInput = document.getElementById('searchIds');
-  if (searchInput) searchInput.value = '';
   const resetMultiToAll = (sel) => {
     if (!sel) return;
     Array.from(sel.options).forEach(o => { o.selected = (o.value === 'all'); });
@@ -2594,6 +3202,32 @@ document.getElementById('resetBtn')?.addEventListener('click', () => {
       if (sel.options[0]) sel.options[0].selected = true;
     }
   };
+
+  const ms = document.getElementById('materialStatusToggle');
+  if(ms) ms.checked = false;
+  window.__matStatusSelected = new Set();
+  const msOptsList = document.getElementById('materialStatusOptionsList');
+  if(msOptsList) msOptsList.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+  const msBadge = document.getElementById('materialStatusBtnBadge');
+  if(msBadge){ msBadge.style.display='none'; msBadge.textContent=''; }
+  const msDropdown = document.getElementById('materialStatusDropdown');
+  if(msDropdown){ msDropdown.classList.remove('open'); msDropdown.style.display='none'; }
+
+  __focusedBay = null;
+  __focusedBin = null;
+  renderBayFocusUI();
+  if(binFocusSearch) binFocusSearch.value = '';
+if(binFocusSelect) binFocusSelect.value = '';
+if(binFocusDropdownSearch) binFocusDropdownSearch.value = '';
+closeFilterDropdown(binFocusDropdown, binFocusBtn);
+renderBinFocusUI();
+  const bfPanel = document.getElementById('bayFocusPanel');
+  if (bfPanel) bfPanel.style.display = 'none';
+  closeBinDetailPanelIfOpen();
+
+  const searchInput = document.getElementById('searchIds');
+  if (searchInput) searchInput.value = '';
+
   resetMultiToAll(document.getElementById('topStackFilter'));
   resetMultiToAll(document.getElementById('statusFilter'));
   resetMultiToAll(document.getElementById('dateFilter'));
@@ -2601,6 +3235,10 @@ document.getElementById('resetBtn')?.addEventListener('click', () => {
   resetMultiToAll(document.getElementById('sbuRelFilter'));
   resetMultiToAll(document.getElementById('customerFilter'));
   resetMultiToAll(document.getElementById('customerCityFilter'));
+  if(customerFilterSearch) customerFilterSearch.value = '';
+closeFilterDropdown(customerFilterDropdown, customerFilterBtn);
+renderCustomerFilterCombo();
+
   const start = document.getElementById('startDate');
   const end   = document.getElementById('endDate');
   if (start) start.value = '';
@@ -2608,14 +3246,29 @@ document.getElementById('resetBtn')?.addEventListener('click', () => {
   if (typeof syncRangeVisibility === 'function') syncRangeVisibility();
   if (typeof timeline !== 'undefined' && timeline) timeline.value = '';
   if (typeof timelineDate !== 'undefined') timelineDate = null;
+
   if (typeof __customerCityMap !== 'undefined' && typeof populateDropdowns === 'function') {
     populateDropdowns();
     resetMultiToAll(document.getElementById('customerFilter'));
     resetMultiToAll(document.getElementById('customerCityFilter'));
   }
+
+  const labelsCb = document.getElementById('showLabels');
+  if(labelsCb){ labelsCb.checked = false; document.body.classList.add('labels-hidden'); if(typeof removeYardLabels === 'function') removeYardLabels(); }
+  const shedCb = document.getElementById('showShed');
+  if(shedCb){ shedCb.checked = false; if(shedGroup) shedGroup.visible = false; }
+  const cleanTopDown = document.getElementById('topDownToggle');
+  const injectedTopDown = document.getElementById('topDown2DToggle');
+  if(cleanTopDown) cleanTopDown.checked = false;
+  if(injectedTopDown) injectedTopDown.checked = false;
+  if(typeof isTopDown !== 'undefined' && isTopDown && typeof exitTopDown === 'function') exitTopDown();
+
   clearHighlights();
   hideDetails();
+  hideSearchMiniDetails();
   hideMixedLotPanel();
+  showWallsNormal();
+  restoreShellOpacity();
   if (typeof applyFilters === 'function') applyFilters();
   fitCamera();
   updateDashboard();
@@ -2725,17 +3378,35 @@ function baseFiltersMatch(it){
 function applyFilters(){
   for(const {mesh} of itemMeshes){
     const u = mesh.userData || {};
-    const okBase = baseFiltersMatch(u);
+    const isFocusedBinItem = (__focusedBin && normBin(u.bin) === __focusedBin);
+    const okBase = isFocusedBinItem ? true : baseFiltersMatch(u);
     let okBay = true;
     if(__focusedBay){
       const bay = getBayKeyFromBin(u.bin);
       okBay = (bay === __focusedBay);
     }
-    mesh.visible = (okBase && okBay);
+    let okBin = true;
+    if(__focusedBin){
+      okBin = isFocusedBinItem;
+    }
+    mesh.visible = (okBase && okBay && okBin);
   }
   resetItemStyles();
   reapplyItemColors();
   applyHighlightOnly();
+  if(__focusedBin){
+    for(const {mesh} of itemMeshes){
+      const u = mesh.userData || {};
+      if(normBin(u.bin) === __focusedBin){
+        mesh.visible = true;
+        if(mesh.material){
+          mesh.material.opacity = 1.0;
+          mesh.material.transparent = true;
+          mesh.material.needsUpdate = true;
+        }
+      }
+    }
+  }
   if(__mixedLotOpen){
     showMixedLotPanel();
   }
@@ -2933,7 +3604,7 @@ function onKeyDown(e){
     case '0': controls.target.set(0,0,0); goView(new THREE.Vector3(0.6,0.8,0.6)); break;
     case 'l': case 'L': {
       const cb=document.getElementById('showLabels');
-      if(cb){ cb.checked=!cb.checked; document.body.classList.toggle('labels-hidden', !cb.checked); }
+      if(cb){ cb.checked=!cb.checked; document.body.classList.toggle('labels-hidden', !cb.checked); if(cb.checked) ensureYardLabelsBuilt(); else removeYardLabels(); }
       break;
     }
     case 'm': case 'M': {
@@ -2943,6 +3614,8 @@ function onKeyDown(e){
     default: return;
   }
 }
+
+function updateDashboard(){ }
 
 /* ------------------------------------------------------------------
     Top-down 2D orthographic mode
@@ -3071,44 +3744,127 @@ const getRefs=()=>new Promise(resolve=>{ let tries=0; const t=setInterval(()=>{ 
   const refs=await getRefs(); if(!refs) return;
 })();
 
-
 // --- Bin Detail Panel Script ---
 (function () {
   const panel = document.createElement('div');
   panel.id = 'bin-detail-panel';
-  panel.style.cssText = `
-    position: fixed; top: 0; right: 0; height: 100vh; width: 420px;
-    background: #fff; border-left: 1px solid #ddd; box-shadow: -4px 0 16px rgba(0,0,0,.08);
-    transform: translateX(100%); transition: transform .25s ease; z-index: 12000; overflow:auto;
-    font-family:'DM Sans',sans-serif;`;
+  panel.setAttribute('aria-hidden', 'true');
   panel.innerHTML = `
-    <div style="position:sticky;top:0;background:var(--surface);border-bottom:1px solid #eee;padding:12px 16px;display:flex;align-items:center;gap:8px;">
-      <strong id="bin-title" style="font-size:16px;">Bin</strong>
-      <span id="bin-count" style="margin-left:auto;color:#666;"></span>
-      <button id="bin-close" data-action="close-bin-panel"
-              style="border:0;background:#f3f4f6;padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;">Close</button>
+    <div class="bin-panel-header">
+      <div class="bin-panel-title-wrap">
+        <strong id="bin-title">Bin</strong>
+        <span id="bin-count"></span>
+      </div>
+      <div class="bin-panel-actions">
+        <button id="bin-copy-all" type="button" class="bin-panel-btn" title="Copy all visible bin details">Copy All</button>
+        <button id="bin-close" type="button" class="bin-panel-btn" data-action="close-bin-panel">Close</button>
+      </div>
     </div>
-    <div id="bin-body" style="padding:12px 16px;"></div>
+    <div id="bin-body"></div>
   `;
   document.body.appendChild(panel);
 
-  function showPanel() { panel.style.transform = 'translateX(0)'; }
-  function hidePanel() { panel.style.transform = 'translateX(100%)'; }
+  let currentBinData = null;
 
-  panel.addEventListener('click', (e)=>{
-    if (e.target.closest('[data-action="close-bin-panel"]')) {
-      e.preventDefault(); e.stopPropagation(); hidePanel();
-    }
+  function showPanel() {
+    panel.classList.add('open');
+    panel.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('bin-detail-open');
+  }
+
+  function hidePanel() {
+    panel.classList.remove('open');
+    panel.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('bin-detail-open');
+  }
+
+  function stopPanelEvent(e) {
+    e.stopPropagation();
+  }
+
+  // Keep panel interactions away from the 3D scene, but do not stop click
+  // events in capture phase. Capture-phase click stopping prevents the
+  // Copy All and Close buttons from receiving their own click events.
+  ['wheel', 'pointerdown', 'mousedown', 'mousemove', 'dblclick', 'touchstart', 'touchmove'].forEach(evt => {
+    panel.addEventListener(evt, stopPanelEvent, { capture: false, passive: evt === 'wheel' || evt.startsWith('touch') });
   });
 
-  const BIN_RX = /(?:^|[\s(])((EF|AC)\d{2}[A-G])(?:$|[\s)%])/i;
+  panel.addEventListener('click', (e)=>{
+    const closeBtn = e.target.closest('[data-action="close-bin-panel"]');
+    if (closeBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      hidePanel();
+      return;
+    }
+
+    const copyBtn = e.target.closest('#bin-copy-all');
+    if (copyBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      copyBinDataToClipboard(copyBtn);
+      return;
+    }
+
+    e.stopPropagation();
+  });
+
+  const BIN_RX = /((?:EF|DE|CD|AC)\d{2}[A-Z]|(?:CTLCD|CTLDE)\d{2}[A-Z]?|(?:BWPG|BWPH)\d{2}[A-Z]?)/i;
   const insidePanel = (node)=> node && panel.contains(node);
+
+  function esc(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function text(v) {
+    return String(v ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  function getLocalBinItems(binCode) {
+    const B = normBin(binCode);
+    if (!B) return [];
+    const seen = new Set();
+    const out = [];
+    for (const obj of itemMeshes) {
+      const mesh = obj && obj.mesh;
+      const u = mesh && mesh.userData ? mesh.userData : {};
+      if (normBin(u.bin) !== B) continue;
+      const key = `${u.plate_id || ''}|${u.type || ''}|${u.weight || ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        plate_id: u.plate_id || '',
+        item_id: u.plate_id || '',
+        type: u.type || '',
+        status: u.status || '',
+        customer: u.customer || '',
+        grade: u.grade || '',
+        bin: B,
+        length: u.length || '',
+        width: u.width || '',
+        thickness: u.thickness || '',
+        pieces: u.pieces ?? '',
+        weight: u.weight ?? '',
+        dispatch_mode: u.dispatch_mode || '',
+        added_at: u.added_at || '',
+        created_at: u.created_at || '',
+        updated_at: u.updated_at || '',
+        raw_json: {}
+      });
+    }
+    return out;
+  }
 
   function extractBinCode(el) {
     if (!el) return null;
     const d = el.dataset || {};
     const fromData = d.bin || d.code || null;
-    if (fromData && BIN_RX.test(fromData)) return fromData.toUpperCase();
+    if (fromData && BIN_RX.test(fromData)) return BIN_RX.exec(fromData)[1].toUpperCase();
     const fromAria = el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'));
     if (fromAria && BIN_RX.test(fromAria)) return BIN_RX.exec(fromAria)[1].toUpperCase();
     const fromId = el.id || '';
@@ -3129,115 +3885,319 @@ const getRefs=()=>new Promise(resolve=>{ let tries=0; const t=setInterval(()=>{ 
   }
 
   async function openBin(binCode) {
+    const cleanBin = String(binCode || '').toUpperCase().trim();
+    if (!cleanBin) return;
+
     try {
-      const res = await fetch(`/api/bin?code=${encodeURIComponent(binCode)}`);
+      hideTooltipIfAvailable();
+
+      const title = document.getElementById('bin-title');
+      const count = document.getElementById('bin-count');
+      const body = document.getElementById('bin-body');
+
+      if (title) title.textContent = `Bin: ${cleanBin}`;
+      if (count) count.textContent = 'Loading...';
+      if (body) body.innerHTML = `<div class="bin-panel-empty">Loading bin details...</div>`;
+      showPanel();
+
+      const res = await fetch(`/api/bin?code=${encodeURIComponent(cleanBin)}`, { credentials: 'same-origin' });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
-
-      document.getElementById('bin-title').textContent = `Bin: ${data.bin}`;
-      document.getElementById('bin-count').textContent = `${data.count} item${data.count === 1 ? '' : 's'}`;
-
-      const body = document.getElementById('bin-body');
-      if (!data.items || !data.items.length) {
-        body.innerHTML = `<div style="color:#6b7280;">No items in this bin.</div>`;
-      } else {
-        body.innerHTML = data.items.map(renderItemCard).join('');
+      // /api/bin is shared by the application. Filter only this 3D panel so
+      // special material cannot be visually reintroduced into the 3D flow.
+      data.items = Array.isArray(data.items) ? data.items.filter(it => !__is3DSpecialMaterial(it)) : [];
+      data.count = data.items.length;
+      const localItems = getLocalBinItems(cleanBin);
+      if (data.items.length === 0 && localItems.length) {
+        data.bin = data.bin || cleanBin;
+        data.items = localItems;
+        data.count = localItems.length;
       }
-      showPanel();
+      currentBinData = data;
+
+      if (title) title.textContent = `Bin: ${data.bin || cleanBin}`;
+      if (count) count.textContent = `${data.count || 0} item${Number(data.count) === 1 ? '' : 's'}`;
+
+      if (!body) return;
+      if (!data.items || !data.items.length) {
+        body.innerHTML = `<div class="bin-panel-empty">No items in this bin.</div>`;
+      } else {
+        body.innerHTML = renderBinTable(data.items);
+      }
     } catch (e) {
       console.error('[bin-panel] fetch failed:', e);
-      alert('Failed to load bin details (see console).');
+      const body = document.getElementById('bin-body');
+      const count = document.getElementById('bin-count');
+      const localItems = getLocalBinItems(cleanBin);
+      if (localItems.length) {
+        currentBinData = { bin: cleanBin, count: localItems.length, items: localItems };
+        if (count) count.textContent = `${localItems.length} item${localItems.length === 1 ? '' : 's'}`;
+        if (body) body.innerHTML = renderBinTable(localItems);
+      } else if (body) {
+        body.innerHTML = `<div class="bin-panel-empty bin-panel-error">Failed to load bin details. Please check console.</div>`;
+      }
     }
   }
 
-  function kvRow(k, v) {
-    return `<tr><td style="padding:6px 8px;color:#6b7280;white-space:nowrap;">${k}</td>
-              <td style="padding:6px 8px;font-weight:600;">${v ?? ''}</td></tr>`;
+  function hideTooltipIfAvailable() {
+    const tip = document.getElementById('tooltip');
+    if (tip) {
+      tip.style.display = 'none';
+      tip.setAttribute('aria-hidden', 'true');
+    }
   }
 
-  function renderItemCard(item) {
-    const core = [
-      ['Plate ID', item.plate_id],
-      ['Type', item.type],
-      ['Status', item.status],
-      ['Customer', item.customer],
-      ['Grade', item.grade],
-      ['Bin', item.bin],
-      ['Seq (stack)', item.seq],
-      ['Pieces', item.pieces],
-      ['Length', item.length],
-      ['Width', item.width],
-      ['Thickness', item.thickness],
-      ['Weight', item.weight],
-      ['Urgency', item.urgency],
-      ['Dispatch Mode', item.dispatch_mode],
-      ['Added At', item.added_at],
-      ['Created At', item.created_at],
-      ['Updated At', item.updated_at]
-    ];
-    const raw = item.raw_json_expanded || {};
-    const rawRows = Object.keys(raw).sort().map(k => kvRow(k, raw[k])).join('');
-    return `
-      <div style="border:1px solid #eee;border-radius:var(--r-md);margin-bottom:12px;overflow:hidden;">
-        <div style="padding:10px 12px;background:#f9fafb;border-bottom:1px solid #eee;">
-          <strong>${item.plate_id || '(no id)'}</strong>
-          <span style="color:#6b7280;"> &middot; ${item.type || ''} &middot; ${item.status || ''}</span>
-        </div>
-        <div style="padding:8px 12px;">
-          <table style="width:100%;border-collapse:collapse;">${core.map(([k,v]) => kvRow(k, v)).join('')}</table>
-          <details style="margin-top:8px;">
-            <summary style="cursor:pointer;color:#2563eb;">Show SAP fields</summary>
-            <div style="margin-top:6px;">
-              <table style="width:100%;border-collapse:collapse;">${rawRows || '<tr><td style="padding:6px 8px;color:#6b7280;">(none)</td></tr>'}</table>
+  function fmtDim(item) {
+    const parts = [item.length, item.width, item.thickness].filter(v => v !== undefined && v !== null && String(v).trim() !== '');
+    return parts.join('×');
+  }
+
+  function rawRows(item) {
+    const raw = item.raw_json_expanded || item.raw_json || {};
+    const keys = Object.keys(raw || {}).sort();
+    if (!keys.length) return `<tr><td colspan="2" class="muted">No SAP raw fields available.</td></tr>`;
+    return keys.map(k => `
+      <tr>
+        <td class="bin-raw-key">${esc(k)}</td>
+        <td class="bin-raw-val">${esc(raw[k])}</td>
+      </tr>
+    `).join('');
+  }
+
+  function renderBinTable(items) {
+    const rows = (items || []).map((item, idx) => `
+      <tr>
+        <td class="mono">${idx + 1}</td>
+        <td class="mono">${esc(item.plate_id || item.item_id || item.id || '')}</td>
+        <td>${esc(item.type || '')}</td>
+        <td>${esc(item.status || '')}</td>
+        <td>${esc(item.customer || '')}</td>
+        <td>${esc(item.grade || '')}</td>
+        <td class="mono">${esc(item.bin || '')}</td>
+        <td>${esc(fmtDim(item))}</td>
+        <td class="mono">${esc(item.pieces ?? '')}</td>
+        <td class="mono">${esc(item.weight ?? '')}</td>
+        <td>${esc(item.dispatch_mode || '')}</td>
+        <td>${esc(item.added_at || item.created_at || '')}</td>
+        <td class="bin-raw-cell">
+          <details>
+            <summary>Show SAP fields</summary>
+            <div class="bin-raw-wrap">
+              <table class="bin-raw-table"><tbody>${rawRows(item)}</tbody></table>
             </div>
           </details>
-        </div>
-      </div>`;
+        </td>
+      </tr>
+    `).join('');
+
+    return `
+      <div class="bin-copy-note">Tip: You can select and copy any text from this panel. Use <b>Copy All</b> to copy the full bin table.</div>
+      <div class="bin-table-wrap">
+        <table class="bin-detail-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>ID</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Customer</th>
+              <th>Grade</th>
+              <th>Bin</th>
+              <th>L×W×T</th>
+              <th>Pieces</th>
+              <th>Weight</th>
+              <th>Dispatch Mode</th>
+              <th>Date</th>
+              <th>SAP Fields</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function buildCopyText(data) {
+    if (!data || !Array.isArray(data.items)) return '';
+    const header = ['Sr', 'ID', 'Type', 'Status', 'Customer', 'Grade', 'Bin', 'Length', 'Width', 'Thickness', 'Pieces', 'Weight', 'Dispatch Mode', 'Added At', 'Created At', 'Updated At'];
+    const lines = [`Bin: ${data.bin || ''}`, `Items: ${data.count || data.items.length || 0}`, '', header.join('\t')];
+
+    data.items.forEach((item, idx) => {
+      lines.push([
+        idx + 1,
+        text(item.plate_id || item.item_id || item.id),
+        text(item.type),
+        text(item.status),
+        text(item.customer),
+        text(item.grade),
+        text(item.bin),
+        text(item.length),
+        text(item.width),
+        text(item.thickness),
+        text(item.pieces),
+        text(item.weight),
+        text(item.dispatch_mode),
+        text(item.added_at),
+        text(item.created_at),
+        text(item.updated_at)
+      ].join('\t'));
+
+      const raw = item.raw_json_expanded || item.raw_json || {};
+      const rawKeys = Object.keys(raw || {}).sort();
+      if (rawKeys.length) {
+        lines.push('SAP Fields:');
+        rawKeys.forEach(k => lines.push(`${k}: ${text(raw[k])}`));
+      }
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  async function copyBinDataToClipboard(btn) {
+    const payload = buildCopyText(currentBinData);
+    if (!payload) return;
+    try {
+      await navigator.clipboard.writeText(payload);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = payload;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    const old = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = old; }, 1000);
+  }
+
+    const BIN_CLICK_BLOCK_SELECTOR = [
+    '#filters',
+    '#tools-card',
+    '#search-details',
+    '#search-mini-details',
+    '#mixed-lot-panel',
+    '#dispatchDrawer',
+    '#dispatchBackdrop',
+    '#bin-detail-panel',
+    '#materialStatusDropdown',
+    '.modern-dropdown',
+    '.focus-chip',
+    '.bin-focus-tool',
+    '.search-wrap',
+    '.tools-group',
+    'button',
+    'input',
+    'select',
+    'textarea',
+    'option',
+    'label',
+    'a'
+  ].join(',');
+
+  const BIN_CLICK_TARGET_SELECTOR = [
+    '.__bin_clickable',
+    '[data-role="label"][data-bin]',
+    '.lbl[data-bin]',
+    '.bin-label',
+    '[data-code].bin-label',
+    '.labels [data-bin]',
+    '.bins [data-bin]',
+    '.zones [data-bin]',
+    '[data-layer="labels"] [data-bin]'
+  ].join(',');
+
+  function isBinClickBlocked(node) {
+    return !!(node && node.closest && node.closest(BIN_CLICK_BLOCK_SELECTOR));
   }
 
   function scanAndTagLabels(root = document) {
-    const candidates = root.querySelectorAll('[data-bin], [data-code], .bin-label, .label, [id*="EF"], [id*="AC"], div, span');
-    candidates.forEach(el => {
-      if (el.closest('#bin-detail-panel')) return;
-      if (el.closest('#search-details')) return;   // never tag customer-wise panel
-      if (el.closest('#mixed-lot-panel')) return;  // never tag mixed-lot panel
-      if (el.childElementCount > 8 && !el.dataset.bin) return;
-      const code = extractBinCode(el);
-      if (code) { markClickable(el, code); }
+    if (!root || !root.querySelectorAll) return;
+
+    const candidates = [];
+    if (root.matches && root.matches(BIN_CLICK_TARGET_SELECTOR)) {
+      candidates.push(root);
+    }
+
+    root.querySelectorAll(BIN_CLICK_TARGET_SELECTOR).forEach(el => {
+      candidates.push(el);
     });
+
+    candidates.forEach(el => {
+      if (!el) return;
+      if (isBinClickBlocked(el)) return;
+
+      const code = extractBinCode(el);
+      if (code) {
+        markClickable(el, code);
+      }
+    });
+
     const layers = document.querySelectorAll('.labels, .bins, .zones, [data-layer="labels"]');
-    layers.forEach(l => { if (l && l.style) l.style.pointerEvents = 'auto'; });
+    layers.forEach(l => {
+      if (l && l.style) l.style.pointerEvents = 'auto';
+    });
   }
 
   scanAndTagLabels();
 
   const mo = new MutationObserver(muts => {
     let changed = false;
-    for (const m of muts) if (m.addedNodes && m.addedNodes.length) { changed = true; break; }
+    for (const m of muts) {
+      if (m.addedNodes && m.addedNodes.length) {
+        changed = true;
+        break;
+      }
+    }
     if (changed) scanAndTagLabels();
   });
   mo.observe(document.body, { childList: true, subtree: true });
 
   document.addEventListener('click', (ev) => {
-    if (ev.target && ev.target.closest && ev.target.closest('#search-details')) return;
-    if (ev.target && ev.target.closest && ev.target.closest('#mixed-lot-panel')) return;
-    if (ev.target && ev.target.closest && ev.target.closest('#dispatchDrawer')) return;
-
+    if (isBinClickBlocked(ev.target)) return;
     if (insidePanel(ev.target)) return;
-    const target = ev.target.closest('.__bin_clickable,[data-bin]');
+
+    const target = ev.target && ev.target.closest
+      ? ev.target.closest(BIN_CLICK_TARGET_SELECTOR)
+      : null;
+
     if (!target) return;
+    if (isBinClickBlocked(target)) return;
+    if (insidePanel(target)) return;
+
     const code = (target.dataset && (target.dataset.bin || target.dataset.code)) || extractBinCode(target);
-    if (code) { ev.preventDefault(); ev.stopPropagation(); openBin(code); }
+    if (!code) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    hideTooltipIfAvailable();
+    openBin(code);
   }, true);
 
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') hidePanel();
+    if (ev.key === 'Escape') {
+      hidePanel();
+      return;
+    }
+
+    if (isBinClickBlocked(ev.target)) return;
+
     const t = ev.target;
-    if ((ev.key === 'Enter' || ev.key === ' ') && t && (t.classList?.contains('__bin_clickable') || t.dataset?.bin)) {
-      if (insidePanel(t)) return;
-      if (t.closest && (t.closest('#search-details') || t.closest('#mixed-lot-panel'))) return; 
-      const code = t.dataset.bin || extractBinCode(t);
-      if (code) { ev.preventDefault(); openBin(code); }
+    const target = t && t.closest ? t.closest(BIN_CLICK_TARGET_SELECTOR) : null;
+    if (!target) return;
+    if (isBinClickBlocked(target)) return;
+    if (insidePanel(target)) return;
+
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      const code = (target.dataset && (target.dataset.bin || target.dataset.code)) || extractBinCode(target);
+      if (!code) return;
+
+      ev.preventDefault();
+      hideTooltipIfAvailable();
+      openBin(code);
     }
   });
 
@@ -3435,18 +4395,23 @@ const getRefs=()=>new Promise(resolve=>{ let tries=0; const t=setInterval(()=>{ 
       const card = document.createElement('div'); card.className='ds-card';
       const title = document.createElement('div'); title.className='title';
       title.innerHTML = `
-        <div>
-          <div>${u.customer || 'Unknown Customer'}</div>
-          <div class="sub">${u.city || 'Unknown City'} • <span class="pill">${u.target_mode || u.dispatch_mode || 'Truck'}</span></div>
+        <div class="ds-title-main">
+          <div class="ds-customer-name" title="${String(u.customer || 'Unknown Customer').replace(/"/g,'&quot;')}">${u.customer || 'Unknown Customer'}</div>
+          <div class="sub ds-location-line">${u.city || 'Unknown City'} • <span class="pill">${u.target_mode || u.dispatch_mode || 'Truck'}</span></div>
         </div>
-        <div class="sub" style="text-align:right;">
+        <div class="sub ds-weight-box">
           <div><b>${(u.unit_weight || u.total_weight || 0).toFixed ? (u.unit_weight || u.total_weight || 0).toFixed(3) : (u.unit_weight || u.total_weight)}</b> t</div>
           <div class="muted">${u.count || (u.items||[]).length} items</div>
         </div>`;
       
-      const sub = document.createElement('div'); sub.className='sub';
+      const sub = document.createElement('div'); sub.className='sub ds-status-panel';
       const suggestions = (u.move_suggestions || []).length;
-      sub.innerHTML = `Status: <b>Ready</b>${suggestions ? `<br><span class="pill" style="background:#fff7ed;color:#c2410c">${suggestions} moves suggested</span>` : ``}`;
+      sub.innerHTML = `
+        <div class="ds-status-row">
+          <span class="ds-status-label">Status</span>
+          <span class="ds-status-badge">Ready</span>
+          ${suggestions ? `<span class="ds-suggestion-badge">${suggestions} moves suggested</span>` : ``}
+        </div>`;
 
       const actions = document.createElement('div'); actions.className='ds-actions';
       const ids = (u.items||[]).map(x=>x.plate_id || x.id).join(' ');
@@ -3460,7 +4425,7 @@ const getRefs=()=>new Promise(resolve=>{ let tries=0; const t=setInterval(()=>{ 
       if((u.move_suggestions || []).length){
         const movesWrap = document.createElement('div'); movesWrap.className = 'sub';
         const mvRows = (u.move_suggestions || []).map(m => `<tr><td class="mono">${(m.plate_id||'').toString().replace(/</g,'&lt;')}</td><td class="mono">${(m.from_bin||'').toString().replace(/</g,'&lt;')}</td><td class="mono">${(m.to_bin||'').toString().replace(/</g,'&lt;')}</td><td>${(m.reason||'').toString().replace(/</g,'&lt;')}</td></tr>`).join('');
-        movesWrap.innerHTML = `<div style="margin-top:10px; font-weight:700; color:var(--text-primary);">Suggested Moves</div><table class="ds-table" style="margin-top:6px;"><thead><tr><th>ID</th><th>From</th><th>To</th><th>Reason</th></tr></thead><tbody>${mvRows}</tbody></table>`;
+        movesWrap.innerHTML = `<div class="ds-moves-title">Suggested Moves</div><table class="ds-table" style="margin-top:6px;"><thead><tr><th>ID</th><th>From</th><th>To</th><th>Reason</th></tr></thead><tbody>${mvRows}</tbody></table>`;
         card.appendChild(movesWrap);
       }
       card.appendChild(table);
@@ -3530,6 +4495,25 @@ const getRefs=()=>new Promise(resolve=>{ let tries=0; const t=setInterval(()=>{ 
   function pad2(n){ return String(n).padStart(2,'0'); }
   function stamp(){ const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`; }
   function safeStr(v){ if(v === null || v === undefined) return ''; return String(v).replace(/\s+/g,' ').trim(); }
+  function excelNumber(v){
+    if(v === null || v === undefined) return '';
+    if(typeof v === 'string' && !v.trim()) return '';
+    const n = (typeof v === 'number') ? v : Number(String(v).replace(/,/g,'').trim());
+    return Number.isFinite(n) ? n : '';
+  }
+  function applyNumberFormat(ws, columnIndex, format, firstDataRow=1){
+    const XLSX = getXLSX();
+    if(!ws || !ws['!ref'] || !XLSX) return;
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    for(let R=Math.max(firstDataRow, range.s.r); R<=range.e.r; R++){
+      const addr = XLSX.utils.encode_cell({r:R,c:columnIndex});
+      const cell = ws[addr];
+      if(!cell || cell.t !== 'n') continue;
+      cell.z = format;
+      cell.s = cell.s || {};
+      cell.s.numFmt = format;
+    }
+  }
   
   function computeColsFromAOA(aoa, minW=10, maxW=55){
     const widths = [];
@@ -3636,18 +4620,63 @@ const getRefs=()=>new Promise(resolve=>{ let tries=0; const t=setInterval(()=>{ 
     const wb = XLSX.utils.book_new();
     const summaryAOA = [['Bin','Customer Count','Item Count','Customers']];
     const itemsAOA = [['Bin','ID','Customer','City','Type','Status','FI','SBU','From Top','From Bottom','L×W×T','Pieces','Weight']];
+    const suggestionsAOA = [['From Bin','Customer','Current Qty','Suggested Target Bin','Qty Already at Target','Suggested Action']];
+    const allSuggestions = [];
     const posFn = (typeof window.__getStackPositionForItem === 'function') ? window.__getStackPositionForItem : null;
     bins.forEach(b=>{
-      summaryAOA.push([safeStr(b.bin), safeStr(b.customerCount), safeStr(b.itemCount), safeStr((b.customers||[]).slice().sort((a,c)=>String(a).localeCompare(String(c))).join(', '))]);
+      summaryAOA.push([safeStr(b.bin), excelNumber(b.customerCount), excelNumber(b.itemCount), safeStr((b.customers||[]).slice().sort((a,c)=>String(a).localeCompare(String(c))).join(', '))]);
       (b.items||[]).forEach(it=>{
         const pos = posFn ? (posFn({ ...it, item_id: it.plate_id, bin: b.bin }) || {}) : {};
         const dim = [it.length,it.width,it.thickness].filter(v=>v!==undefined && v!==null && safeStr(v)!=='').join('×');
-        itemsAOA.push([safeStr(b.bin), safeStr(it.plate_id || ''), safeStr(it.customer || 'Unknown'), safeStr(it.CustomerCity || ''), safeStr(it.type || ''), safeStr(it.status || ''), safeStr(it.FI_Rel_text || ''), safeStr(it.SBU_RelStatus || ''), safeStr(pos.top ?? '—'), safeStr(pos.bottom ?? '—'), safeStr(dim), safeStr(it.pieces ?? ''), safeStr(it.weight ?? '')]);
+        itemsAOA.push([safeStr(b.bin), safeStr(it.plate_id || ''), safeStr(it.customer || 'Unknown'), safeStr(it.CustomerCity || ''), safeStr(it.type || ''), safeStr(it.status || ''), safeStr(it.FI_Rel_text || ''), safeStr(it.SBU_RelStatus || ''), safeStr(pos.top ?? '—'), safeStr(pos.bottom ?? '—'), safeStr(dim), excelNumber(it.pieces), excelNumber(it.weight)]);
+      });
+      // Export the exact suggestion objects already computed for the panel.
+      (Array.isArray(b.suggestions) ? b.suggestions : []).forEach(sug=>{
+        allSuggestions.push({ ...sug, fromBin: sug.fromBin || b.bin });
       });
     });
-    XLSX.utils.book_append_sheet(wb, aoaToSheet(summaryAOA, 1), 'MixedLot_Summary');
-    XLSX.utils.book_append_sheet(wb, aoaToSheet(itemsAOA, 1), 'MixedLot_Items');
-    addMetaSheet(wb, { exported_at: new Date().toISOString(), panel: 'Mixed Lot', filters_applied: filters, bins_exported: bins.length, items_exported: itemsAOA.length - 1 });
+
+    allSuggestions.sort((a,b)=>
+      safeStr(a.fromBin).localeCompare(safeStr(b.fromBin), undefined, { numeric:true, sensitivity:'base' }) ||
+      (Number(b.targetCount || 0) - Number(a.targetCount || 0)) ||
+      safeStr(a.customer).localeCompare(safeStr(b.customer), undefined, { sensitivity:'base' })
+    );
+    allSuggestions.forEach(sug=>{
+      const targetBin = safeStr(sug.toBin);
+      suggestionsAOA.push([
+        safeStr(sug.fromBin),
+        safeStr(sug.customer),
+        excelNumber(sug.currentCount),
+        targetBin,
+        excelNumber(sug.targetCount),
+        targetBin ? `Move to ${targetBin}` : ''
+      ]);
+    });
+
+    const summaryWS = aoaToSheet(summaryAOA, 1);
+    const itemsWS = aoaToSheet(itemsAOA, 1);
+    const suggestionsWS = aoaToSheet(suggestionsAOA, 1);
+
+    // Keep genuine quantities numeric. Weight is a real Excel Number with an
+    // explicit 0.000 number format instead of a General/text cell.
+    applyNumberFormat(summaryWS, 1, '0', 1);
+    applyNumberFormat(summaryWS, 2, '0', 1);
+    applyNumberFormat(itemsWS, 11, '0', 1);
+    applyNumberFormat(itemsWS, 12, '0.000', 1);
+    applyNumberFormat(suggestionsWS, 2, '0', 1);
+    applyNumberFormat(suggestionsWS, 4, '0', 1);
+
+    XLSX.utils.book_append_sheet(wb, summaryWS, 'MixedLot_Summary');
+    XLSX.utils.book_append_sheet(wb, itemsWS, 'MixedLot_Items');
+    XLSX.utils.book_append_sheet(wb, suggestionsWS, 'MixedLot_Suggestions');
+    addMetaSheet(wb, {
+      exported_at: new Date().toISOString(),
+      panel: 'Mixed Lot',
+      filters_applied: filters,
+      bins_exported: bins.length,
+      items_exported: itemsAOA.length - 1,
+      suggestions_exported: suggestionsAOA.length - 1
+    });
     safeWriteFile(XLSX, wb, `Mixed_Lot_${stamp()}.xlsx`);
   };
 
@@ -3734,7 +4763,7 @@ function updateFooterMarqueeStats(){
   if(clone && seg) clone.innerHTML = seg.innerHTML;
   __setMarqueeDuration();
 }
-document.addEventListener('DOMContentLoaded', () => {
-  updateFooterMarqueeStats();
-  setTimeout(updateFooterMarqueeStats, 1500);
-});
+// FIX: Module scripts defer execution, so DOMContentLoaded is already fired. Call directly!
+updateFooterMarqueeStats();
+setTimeout(updateFooterMarqueeStats, 1500);
+window.addEventListener('resize', updateFooterMarqueeStats);

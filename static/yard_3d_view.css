@@ -3892,257 +3892,609 @@ body {
    below the Filters & Tools box.
    No HTML, JS, function, API, 3D behavior, IDs, or controls changed.
 ============================================================ */
+/* ============================================================
+   FINAL RESPONSIVE FILTER LAYOUT FIX
+   Prevents button overlap when sidebar expands/collapses.
+============================================================ */
+
 #filters {
-  padding: 8px 12px !important;
-  max-height: 154px !important;
-  min-height: 0 !important;
+  left: calc(var(--yard-nav-offset, var(--nav-w, 240px)) + 18px) !important;
+  right: 18px !important;
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  max-height: min(48vh, 360px) !important;
   overflow: visible !important;
-}
-
-#filters .filters-head {
-  min-height: 22px !important;
-  height: 22px !important;
-  margin-bottom: 6px !important;
-  padding-right: 44px !important;
-  position: relative !important;
-}
-
-#filtersToggle {
-  position: absolute !important;
-  top: 50% !important;
-  right: 8px !important;
-  transform: translateY(-50%) !important;
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px !important;
-  min-height: 28px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  z-index: 80 !important;
-  border: 1px solid var(--surface-border) !important;
-  border-radius: 9px !important;
-  background: var(--surface-raised) !important;
-  color: var(--text-primary) !important;
-  box-shadow: var(--shadow-soft) !important;
-}
-
-#filtersToggle svg {
-  width: 14px !important;
-  height: 14px !important;
-}
-
-#filters.filters-collapsed {
-  max-height: 44px !important;
-  min-height: 44px !important;
-  overflow: visible !important;
-}
-
-#filters.filters-collapsed .filters-head {
-  margin-bottom: 0 !important;
-}
-
-#filters.filters-collapsed #filtersToggle {
-  transform: translateY(-50%) rotate(180deg) !important;
 }
 
 #filtersBody {
-  max-height: 116px !important;
-  gap: 6px !important;
   overflow-y: auto !important;
-  overflow-x: hidden !important;
-  padding-right: 4px !important;
+  overflow-x: visible !important;
+  max-height: calc(min(48vh, 360px) - 52px) !important;
+  padding-right: 6px !important;
+}
+
+#filters .filters-row {
+  min-width: 0 !important;
 }
 
 #filters .row-primary {
   display: grid !important;
-  grid-template-columns: minmax(220px, 0.95fr) repeat(5, minmax(118px, 1fr)) !important;
+  grid-template-columns: minmax(230px, 1.2fr) repeat(5, minmax(128px, 1fr)) !important;
   align-items: end !important;
   gap: 8px !important;
-  padding-bottom: 5px !important;
-}
-
-#filters .row-primary .divider-vert,
-#filters .row-secondary .divider-vert {
-  display: none !important;
 }
 
 #filters .row-secondary {
-  display: flex !important;
+  display: grid !important;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, auto) minmax(150px, max-content) !important;
   align-items: center !important;
   gap: 10px !important;
-  flex-wrap: nowrap !important;
   width: 100% !important;
 }
 
 #filters .search-wrap {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
-  flex: 1 1 auto !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
   min-width: 0 !important;
+  max-width: 100% !important;
 }
 
 #filters #searchIds {
-  flex: 1 1 230px !important;
-  min-width: 220px !important;
+  flex: 1 1 210px !important;
+  min-width: 170px !important;
   max-width: none !important;
 }
 
 #filters .tools-group {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
-  flex: 0 0 auto !important;
-  min-width: max-content !important;
-}
-
-#filters .focus-chip-container {
-  flex: 0 1 auto !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
   min-width: 0 !important;
-}
-
-#filters .filter-lbl {
-  min-width: 0 !important;
-  gap: 2px !important;
-}
-
-#filters .filter-lbl > span {
-  font-size: 8.5px !important;
-  line-height: 1 !important;
-  letter-spacing: .04em !important;
-  white-space: nowrap !important;
-}
-
-#filters .modern-input,
-#filters .modern-btn,
-#filters .toggle-group {
-  height: 28px !important;
-  min-height: 28px !important;
-}
-
-#filters .modern-input {
-  border-radius: 10px !important;
-  padding-top: 3px !important;
-  padding-bottom: 3px !important;
-  font-size: 12px !important;
-}
-
-#filters select.modern-input {
-  padding-top: 2px !important;
-  padding-bottom: 2px !important;
+  max-width: 100% !important;
 }
 
 #filters .modern-btn {
-  padding: 0 13px !important;
-  font-size: 12px !important;
-  border-radius: 10px !important;
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
 }
 
-#filters .toggle-group {
-  padding: 2px 8px !important;
-  gap: 8px !important;
-  border-radius: 11px !important;
-}
-
-#filters .modern-toggle {
-  height: 22px !important;
-  min-height: 22px !important;
-  padding: 0 4px !important;
-  font-size: 10.5px !important;
-  gap: 4px !important;
-}
-
-#filters .modern-toggle input {
-  width: 12px !important;
-  height: 12px !important;
-}
-
+#filters #mixedLotBtn,
+#filters #bayFocusBtn,
 #filters #materialStatusBtn {
-  min-width: 150px !important;
+  min-width: 0 !important;
 }
 
-#dispatchDrawerBtn {
-  top: 168px !important;
-  right: 28px !important;
-  z-index: 119 !important;
+#filters .focus-chip-container {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
 }
 
-#tools-card {
-  padding: 8px 10px !important;
-  max-height: 148px !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-}
-
-#tools-card.collapsed {
-  max-height: 40px !important;
-  min-height: 40px !important;
-}
-
-#tools-card .legend-toggle {
-  min-height: 30px !important;
-  height: 30px !important;
-  padding: 0 8px !important;
-}
-
-#tools-card .legend-content {
-  margin-top: 6px !important;
-  padding-top: 6px !important;
-  gap: 6px !important;
-  max-height: 98px !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-}
-
-#tools-card .legend-row {
-  gap: 5px !important;
-  max-height: 44px !important;
-  overflow-y: auto !important;
-  padding-right: 4px !important;
-}
-
-#tools-card .legend-item {
-  padding: 3px 7px !important;
-  font-size: 9.5px !important;
-  line-height: 1.15 !important;
-}
-
-#tools-card .modern-input,
-#tools-card .modern-btn,
-#tools-card .modern-toggle {
-  height: 28px !important;
-  min-height: 28px !important;
-  font-size: 11px !important;
-}
-
-@media (max-width: 1200px) {
-  #filters {
-    max-height: 188px !important;
-  }
-
-  #filtersBody {
-    max-height: 150px !important;
-  }
-
+@media (max-width: 1280px) {
   #filters .row-primary {
     grid-template-columns: repeat(3, minmax(150px, 1fr)) !important;
   }
 
   #filters .row-secondary {
-    flex-wrap: wrap !important;
+    grid-template-columns: 1fr !important;
   }
 
-  #filters .search-wrap,
-  #filters .tools-group {
-    flex-wrap: wrap !important;
+  #filters .tools-group,
+  #filters .search-wrap {
+    width: 100% !important;
+  }
+}
+
+@media (max-width: 900px) {
+  #filters {
+    left: 12px !important;
+    right: 12px !important;
+    max-width: calc(100vw - 24px) !important;
   }
 
-  #dispatchDrawerBtn {
-    top: 202px !important;
-    right: 18px !important;
+  #filters .row-primary {
+    grid-template-columns: 1fr !important;
   }
+}
+/* ============================================================
+   BIN DETAILS PANEL FIX - SCROLLABLE + COPYABLE
+   This block intentionally stays at the end to override old tooltip/panel rules.
+============================================================ */
+#bin-detail-panel {
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: min(880px, calc(100vw - var(--nav-w, 240px) - 24px)) !important;
+  max-width: calc(100vw - 24px) !important;
+  height: 100vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: var(--surface, #fff) !important;
+  color: var(--text-primary, #0f172a) !important;
+  border-left: 1px solid var(--surface-border, #dbe3ef) !important;
+  box-shadow: -18px 0 48px rgba(15, 23, 42, 0.22) !important;
+  transform: translateX(100%) !important;
+  transition: transform .25s ease !important;
+  z-index: 1000004 !important;
+  overflow: hidden !important;
+  pointer-events: auto !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+#bin-detail-panel.open {
+  transform: translateX(0) !important;
+}
+
+#bin-detail-panel,
+#bin-detail-panel * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+#bin-detail-panel button,
+#bin-detail-panel summary {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+#bin-detail-panel .bin-panel-header {
+  flex: 0 0 auto !important;
+  min-height: 62px !important;
+  padding: 12px 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  border-bottom: 1px solid var(--surface-border, #dbe3ef) !important;
+  background: var(--surface-raised, #f8fafc) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 2 !important;
+}
+
+#bin-detail-panel .bin-panel-title-wrap {
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+}
+
+#bin-detail-panel #bin-title {
+  font-size: 18px !important;
+  font-weight: 900 !important;
+  color: var(--brand-primary, #0b57d0) !important;
+}
+
+#bin-detail-panel #bin-count {
+  color: var(--text-secondary, #475569) !important;
+  font-weight: 700 !important;
+}
+
+#bin-detail-panel .bin-panel-actions {
+  display: flex !important;
+  gap: 8px !important;
+  flex: 0 0 auto !important;
+}
+
+#bin-detail-panel .bin-panel-btn {
+  border: 1px solid var(--surface-border, #dbe3ef) !important;
+  background: var(--surface, #fff) !important;
+  color: var(--text-primary, #0f172a) !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+}
+
+#bin-detail-panel .bin-panel-btn:hover {
+  border-color: var(--brand-primary, #0b57d0) !important;
+  color: var(--brand-primary, #0b57d0) !important;
+}
+
+#bin-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+  padding: 14px 16px 24px !important;
+  pointer-events: auto !important;
+}
+
+#bin-detail-panel .bin-copy-note,
+#bin-detail-panel .bin-panel-empty {
+  padding: 10px 12px !important;
+  margin-bottom: 12px !important;
+  border: 1px solid var(--surface-border, #dbe3ef) !important;
+  border-radius: 12px !important;
+  background: rgba(41, 171, 226, 0.08) !important;
+  color: var(--text-secondary, #475569) !important;
+  font-size: 13px !important;
+}
+
+#bin-detail-panel .bin-panel-error {
+  background: rgba(239, 68, 68, 0.08) !important;
+  color: #b91c1c !important;
+}
+
+#bin-detail-panel .bin-table-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: auto !important;
+  border: 1px solid var(--surface-border, #dbe3ef) !important;
+  border-radius: 14px !important;
+}
+
+#bin-detail-panel .bin-detail-table,
+#bin-detail-panel .bin-raw-table {
+  width: 100% !important;
+  min-width: 1160px !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+  font-size: 12px !important;
+}
+
+#bin-detail-panel .bin-raw-table {
+  min-width: 640px !important;
+}
+
+#bin-detail-panel th,
+#bin-detail-panel td {
+  padding: 8px 10px !important;
+  border-bottom: 1px solid var(--surface-border, #dbe3ef) !important;
+  vertical-align: top !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+
+#bin-detail-panel th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1 !important;
+  background: var(--surface-raised, #f8fafc) !important;
+  color: var(--text-secondary, #475569) !important;
+  font-weight: 900 !important;
+  text-transform: uppercase !important;
+  letter-spacing: .04em !important;
+  font-size: 10px !important;
+}
+
+#bin-detail-panel details summary {
+  cursor: pointer !important;
+  color: var(--brand-primary, #0b57d0) !important;
+  font-weight: 800 !important;
+}
+
+#bin-detail-panel .bin-raw-wrap {
+  max-height: 260px !important;
+  overflow: auto !important;
+  margin-top: 8px !important;
+  border: 1px solid var(--surface-border, #dbe3ef) !important;
+  border-radius: 10px !important;
+}
+
+#bin-detail-panel .bin-raw-key {
+  width: 220px !important;
+  color: var(--text-secondary, #475569) !important;
+  font-weight: 800 !important;
+}
+
+#bin-detail-panel .bin-raw-val {
+  font-weight: 650 !important;
+}
+
+#tooltip {
+  pointer-events: none !important;
+  max-width: min(520px, calc(100vw - var(--nav-w, 240px) - 64px)) !important;
+  max-height: min(42vh, 360px) !important;
+  overflow: auto !important;
+}
+
+#tooltip .sheet {
+  overflow: auto !important;
+}
+
+@media (max-width: 900px) {
+  #bin-detail-panel {
+    width: 100vw !important;
+    max-width: 100vw !important;
+  }
+}
+
+
+/* ============================================================
+   BIN FOCUS V2 FIXES ONLY
+   Fixes dropdown auto-opening details, adds bin search textbox,
+   keeps selected-bin plates visible, and keeps the close chip usable.
+============================================================ */
+/* ============================================================
+   SEARCHABLE CUSTOMER + BIN DROPDOWNS
+============================================================ */
+
+.native-hidden-select {
+  display: none !important;
+}
+
+#filters .filter-combo {
+  position: relative !important;
+  min-width: 0 !important;
+  width: 100% !important;
+}
+
+#filters .customer-filter-lbl .filter-combo,
+#filters .bin-filter-combo {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+#filters .bin-focus-tool {
+  display: block !important;
+  width: min(230px, 100%) !important;
+  min-width: 160px !important;
+  max-width: 230px !important;
+  flex: 0 1 230px !important;
+}
+
+.combo-trigger {
+  width: 100% !important;
+  max-width: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  text-align: left !important;
+}
+
+.combo-trigger span:first-child {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.filter-combo-dropdown {
+  display: none;
+  position: fixed !important;
+  z-index: 1000003 !important;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(360px, 60vh);
+  overflow: hidden !important;
+  background: var(--surface, #fff) !important;
+  border: 1px solid rgba(41,171,226,.34) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 24px 70px rgba(0,0,0,.24), 0 0 0 1px rgba(255,255,255,.20) inset !important;
+  padding: 8px !important;
+}
+
+.filter-combo-dropdown.open {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.combo-search {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin-bottom: 8px !important;
+  flex: 0 0 auto !important;
+}
+
+.combo-options {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+.combo-option,
+.combo-check {
+  width: 100% !important;
+  min-height: 36px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  font: 800 12px inherit !important;
+  cursor: pointer !important;
+  text-align: left !important;
+}
+
+.combo-check {
+  justify-content: flex-start !important;
+}
+
+.combo-check input {
+  width: 14px !important;
+  height: 14px !important;
+  flex: 0 0 auto !important;
+  accent-color: var(--brand-primary, #29ABE2) !important;
+}
+
+.combo-option:hover,
+.combo-check:hover {
+  background: rgba(41,171,226,.10) !important;
+}
+
+.combo-option small {
+  color: var(--text-muted) !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+}
+
+.combo-empty {
+  padding: 12px !important;
+  color: var(--text-muted) !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+}
+
+[data-theme="dark"] .filter-combo-dropdown {
+  background: var(--surface, #161f2e) !important;
+  border-color: rgba(156,140,111,.24) !important;
+}
+/* ============================================================================
+   YARD 3D RESPONSIVE OVERLAY ZONES -- 05 Dec 2026
+   Placement only; all existing IDs, controls and business logic are retained.
+   CSS variables are measured from the actual panel sizes by
+   yard_3d_overlay_layout.js.  The left column belongs to Legends/Details;
+   Dispatch and the crane occupy their own right column.
+   ============================================================================ */
+html[data-yard-overlay-mode="desktop"] #filters {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: var(--yard-filters-limit, 260px) !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+}
+html[data-yard-overlay-mode="desktop"] #filtersBody {
+  min-height: 0 !important;
+  max-height: calc(var(--yard-filters-limit, 260px) - 37px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+}
+html[data-yard-overlay-mode="desktop"] #dispatchDrawerBtn {
+  position: fixed !important;
+  top: var(--yard-dispatch-top, 170px) !important;
+  right: 18px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 1000012 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+html[data-yard-overlay-mode="desktop"] #tools-card {
+  position: fixed !important;
+  left: var(--yard-overlay-left, calc(var(--nav-w, 240px) + 18px)) !important;
+  right: var(--yard-legend-right, calc(100vw - var(--yard-left-column-right, 1050px))) !important;
+  bottom: var(--yard-bottom, 48px) !important;
+  top: auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  max-height: var(--yard-tools-limit, 150px) !important;
+  overflow: hidden !important;
+  z-index: 1000003 !important;
+}
+html[data-yard-overlay-mode="desktop"] #tools-card .legend-content {
+  min-height: 0 !important;
+  max-height: calc(var(--yard-tools-limit, 150px) - 47px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+html[data-yard-overlay-mode="desktop"] #tools-card.collapsed .legend-content {
+  display: none !important;
+}
+html[data-yard-overlay-mode="desktop"] #ui-overlay {
+  position: fixed !important;
+  top: auto !important;
+  left: auto !important;
+  right: var(--yard-navcube-right, 400px) !important;
+  bottom: var(--yard-navcube-bottom, 200px) !important;
+  z-index: 1000002 !important;
+}
+/* Read-only floating information stays in the free canvas column rather than
+   obscuring Dispatch or the Crane Simulation controls. */
+html[data-yard-overlay-mode="desktop"] #color-legend-box {
+  left: var(--yard-overlay-left, 260px) !important;
+  right: auto !important;
+  top: var(--yard-content-top, 190px) !important;
+  width: min(280px, calc(var(--yard-left-column-width, 500px) - 120px)) !important;
+  max-width: calc(var(--yard-left-column-width, 500px) - 120px) !important;
+  max-height: max(84px, calc(var(--yard-tools-top, 580px) - var(--yard-content-top, 190px) - 14px)) !important;
+  overflow-y: auto !important;
+}
+html[data-yard-overlay-mode="desktop"] #search-details,
+html[data-yard-overlay-mode="desktop"] #mixed-lot-panel {
+  left: var(--yard-overlay-left, 260px) !important;
+  right: calc(100vw - var(--yard-left-column-right, 1050px)) !important;
+  top: var(--yard-content-top, 190px) !important;
+  bottom: calc(var(--yard-bottom, 48px) + var(--yard-tools-real-height, 148px) + 10px) !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+html[data-yard-overlay-mode="desktop"] #search-mini-details {
+  left: var(--yard-overlay-left, 260px) !important;
+  right: calc(100vw - var(--yard-left-column-right, 1050px)) !important;
+  top: var(--yard-content-top, 190px) !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  max-height: max(100px, calc(var(--yard-tools-top, 580px) - var(--yard-content-top, 190px) - 14px)) !important;
+}
+@media (max-height: 540px) {
+  html[data-yard-overlay-mode="desktop"] #navcube {
+    width: 64px !important;
+    height: 64px !important;
+  }
+}
+/* Existing customer/bin/bay selectors intentionally open their menus outside
+   the compact filter rows. Do not clip those menus when their buttons are used. */
+html[data-yard-overlay-mode="desktop"] #filtersBody:has(.filter-combo-dropdown.open),
+html[data-yard-overlay-mode="desktop"] #filtersBody:has(#bayFocusPanel[style*="block"]) {
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+}
+/* Leave the NavCube's own 110px strip free when secondary details are open.
+   Their existing tables retain their horizontal and vertical scrollbars. */
+html[data-yard-overlay-mode="desktop"] #search-details,
+html[data-yard-overlay-mode="desktop"] #mixed-lot-panel,
+html[data-yard-overlay-mode="desktop"] #search-mini-details {
+  right: calc(100vw - var(--yard-left-column-right, 1050px) + 120px) !important;
+}
+
+
+/* =====================================================================
+   NAVCUBE + ASSISTANT CLEARANCE (DEC 2026) - DESKTOP ONLY
+   The existing toolbar, crane buttons, rendering and handlers are unchanged.
+   Both bottom controls use a common baseline; the Legend must yield a cube
+   slot instead of forcing the cube above it.
+   ===================================================================== */
+html[data-yard-overlay-mode="desktop"] body #tools-card {
+  left: var(--yard-overlay-left, calc(var(--nav-w, 240px) + 18px)) !important;
+  right: var(--yard-legend-right, 430px) !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+html[data-yard-overlay-mode="desktop"] body #tools-card.collapsed {
+  /* Preserve the existing compact collapsed width and dock right next to it. */
+  right: auto !important;
+  width: min(420px, max(155px, calc(100vw - var(--yard-overlay-left, 260px) - var(--yard-legend-right, 430px)))) !important;
+  max-width: max(155px, calc(100vw - var(--yard-overlay-left, 260px) - var(--yard-legend-right, 430px))) !important;
+}
+html[data-yard-overlay-mode="desktop"] body #ui-overlay {
+  top: auto !important;
+  left: auto !important;
+  right: var(--yard-navcube-right, 400px) !important;
+  bottom: var(--yard-navcube-bottom, 48px) !important;
+}
+/* The bottom-right assistant launcher is outside the crane's scroll box.
+   Users can still scroll the existing controls; nothing is deleted. */
+html[data-yard-overlay-mode="desktop"] body #ef-crane-demo-panel:not(.is-collapsed) {
+  bottom: var(--yard-assistant-safe-bottom, 140px) !important;
+  height: auto !important;
+  max-height: max(110px, calc(100dvh - var(--yard-crane-top, 230px) - var(--yard-assistant-safe-bottom, 140px))) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
 }

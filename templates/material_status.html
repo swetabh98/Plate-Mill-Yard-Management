@@ -1,0 +1,243 @@
+{# templates/material_status.html #}
+{% extends "base.html" %}
+
+{% block title %}Material Status | Jindal Yard{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="/static/material_status.css">
+{% endblock %}
+
+{% block content %}
+<div class="ms-header" data-aos="fade-down">
+  <div>
+    <h1 class="text-gradient" style="margin-bottom: 8px;">Material Status & TAT Analytics</h1>
+    <p class="text-secondary">Analyze inventory aging by status and measure Turn Around Times between states.</p>
+  </div>
+  <div class="ms-summary-badges">
+    <div class="ms-badge bento-card">
+      <span class="ms-badge-title">Avg FG Age</span>
+      <span class="ms-badge-val" id="fgAgeAvg">--</span>
+    </div>
+    <div class="ms-badge bento-card">
+      <span class="ms-badge-title">Avg WIP Age</span>
+      <span class="ms-badge-val" id="wipAgeAvg">--</span>
+    </div>
+    <div class="ms-badge bento-card clickable-badge" onclick="openSummaryModal('FG')">
+      <span class="ms-badge-title">Total FG</span>
+      <span class="ms-badge-val" id="fgTotalWt">--</span>
+    </div>
+    <div class="ms-badge bento-card clickable-badge" onclick="openSummaryModal('WIP')">
+      <span class="ms-badge-title">Total WIP</span>
+      <span class="ms-badge-val" id="wipTotalWt">--</span>
+    </div>
+    <div class="ms-badge bento-card clickable-badge" onclick="openSummaryModal('CTL_COILS')">
+      <span class="ms-badge-title">Total CTL Coils</span>
+      <span class="ms-badge-val" id="ctlCoilsTotalWt">--</span>
+    </div>
+    <div class="ms-badge bento-card clickable-badge" onclick="openSummaryModal('HR_SLITTER_COILS')">
+      <span class="ms-badge-title">HR Slitter Coils</span>
+      <span class="ms-badge-val" id="hrSlitterCoilsTotalWt">--</span>
+    </div>
+    <div class="ms-badge bento-card clickable-badge" onclick="openSummaryModal('HR_SLITTED_COILS')">
+      <span class="ms-badge-title">HR Slitted Coils</span>
+      <span class="ms-badge-val" id="hrSlittedCoilsTotalWt">--</span>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 32px; margin-bottom: 12px; font-size: 16px; color: var(--text-secondary);" data-aos="fade-right">Executive Report</h3>
+<div class="bento-grid exec-report-container" data-aos="fade-up">
+  <div class="bento-card col-6 exec-card">
+    <h4 class="exec-card-title text-gradient">Primary Stock</h4>
+    <div class="exec-row">
+      <span class="exec-label">FG (Prime)</span>
+      <span class="exec-val" id="fgPrimeWt">-- Tons</span>
+    </div>
+    <div class="exec-row">
+      <span class="exec-label">Blank Material Status</span>
+      <span class="exec-val" id="blankMaterialWt">-- Tons</span>
+    </div>
+    <div class="exec-row">
+      <span class="exec-label">WIP <a href="#inventorySection" class="exec-link">Show Details</a></span>
+      <span class="exec-val" id="wipPrimaryWt">-- Tons</span>
+    </div>
+    <div class="exec-row">
+      <span class="exec-label">PSFS for Plates</span>
+      <span class="exec-val" id="psfsPlatesWt">To be calculated</span>
+    </div>
+    <div class="exec-row">
+      <span class="exec-label">PSFS for Coils</span>
+      <span class="exec-val" id="psfsCoilsWt">-- Tons</span>
+    </div>
+  </div>
+
+  <div class="bento-card col-6 exec-card">
+    <h4 class="exec-card-title text-gradient">Secondary Stock</h4>
+    <div class="exec-row clickable-badge" onclick="openSummaryModal('DEFECTIVE')">
+      <span class="exec-label">Defective Total</span>
+      <span class="exec-val" id="defectiveWt">-- Tons</span>
+    </div>
+    <div class="exec-row clickable-badge" onclick="openSummaryModal('END_CUT')">
+      <span class="exec-label">End Cut Total</span>
+      <span class="exec-val" id="endCutWt">-- Tons</span>
+    </div>
+    <div class="exec-row clickable-badge" onclick="openSummaryModal('P_MIX')">
+      <span class="exec-label">Mix Plates Total</span>
+      <span class="exec-val" id="mixPlateWt">-- Tons</span>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 32px; margin-bottom: 12px; font-size: 16px; color: var(--text-secondary);" data-aos="fade-right">Live Conversion Trends</h3>
+<div class="bento-grid" data-aos="fade-up">
+    <div class="bento-card col-4 exec-card" style="justify-content: center;">
+        <h4 class="exec-card-title text-gradient" style="margin-bottom: 16px;">Today's Conversions</h4>
+        <div class="exec-row">
+            <span class="exec-label">Converted to FG</span>
+            <span class="exec-val tat-hours" style="color: #10b981;" id="todayFgConv">-- Tons</span>
+        </div>
+        <div class="exec-row" style="margin-bottom: 16px;">
+            <span class="exec-label">Converted to WIP</span>
+            <span class="exec-val tat-hours" style="color: #f59e0b;" id="todayWipConv">-- Tons</span>
+        </div>
+        <p style="font-size: 11px; color: var(--text-muted); font-style: italic;">* WIP → FG transitions detected since 12:00 AM IST today.</p>
+    </div>
+    
+    <div class="bento-card col-8">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <h4 class="exec-card-title text-gradient" style="border: none; padding: 0; margin: 0;">Conversion Rate (Tons)</h4>
+            <div style="display: flex; gap: 8px;">
+                <button id="btnDayView" class="chart-toggle-btn active">Day View</button>
+                <button id="btnWeekView" class="chart-toggle-btn">Week View</button>
+            </div>
+        </div>
+        <div id="conversionChart" style="min-height: 250px;"></div>
+    </div>
+</div>
+
+<h3 style="margin-top: 32px; margin-bottom: 12px; font-size: 16px; color: var(--text-secondary);" data-aos="fade-right">
+  Turn Around Time (TAT) Conversions
+  <span id="tatSince" style="font-size: 12.5px; color: var(--text-muted); font-weight: 500; margin-left: 8px;"></span>
+</h3>
+<div class="bento-grid" id="tatKpiGrid" data-aos="fade-up">
+</div>
+<div id="tatShowMoreContainer" class="show-more-container">
+  <button id="tatShowMoreBtn" class="ms-show-more-btn">Show More</button>
+</div>
+
+<h3 id="inventorySection" style="margin-top: 32px; margin-bottom: 12px; font-size: 16px; color: var(--text-secondary);" data-aos="fade-right">Inventory by Material Status</h3>
+<div id="statusAccordions" class="ms-accordions" data-aos="fade-up" data-aos-delay="100">
+</div>
+<div id="accShowMoreContainer" class="show-more-container">
+  <button id="accShowMoreBtn" class="ms-show-more-btn">Show More</button>
+</div>
+
+<div id="tatModal" class="ms-modal" aria-hidden="true">
+  <div class="ms-modal-content bento-card">
+    <div class="ms-modal-header">
+      <h3 id="tatModalTitle" class="text-gradient" style="font-size: 18px; margin: 0;">Transition Details</h3>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <button class="ms-export-btn" onclick="exportTableToExcel('tatTable', document.getElementById('tatModalTitle').innerText + '_TAT')">
+          <i data-lucide="download" style="width:14px;height:14px;"></i> Export Excel
+        </button>
+        <button id="tatModalClose" class="ms-modal-close" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+    <div class="ms-modal-body">
+      <div class="ms-table-wrapper" style="max-height: 400px; overflow-y: auto;">
+        <table class="ms-table" id="tatTable">
+          <thead>
+            <tr>
+              <th>Batch</th>
+              <th>Plate/Coil ID</th>
+              <th>Current Bin</th>
+              <th>SLocation</th>
+              <th>Material Number</th>
+              <th>Weight</th>
+              <th>Specific Duration</th>
+            </tr>
+          </thead>
+          <tbody id="tatModalBody">
+          </tbody>
+          <tfoot>
+            <tr style="background: rgba(128,128,128,0.03);">
+              <td colspan="5" style="text-align: right; font-weight: 800; color: var(--text-secondary);">Total Weight:</td>
+              <td id="tatModalTotalWeight" style="font-weight: 800; color: var(--text-primary);">0.00</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="summaryModal" class="ms-modal" aria-hidden="true">
+  <div class="ms-modal-content bento-card" style="max-width: 1100px;">
+    <div class="ms-modal-header">
+      <h3 id="summaryModalTitle" class="text-gradient" style="font-size: 18px; margin: 0;">Summary</h3>
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <button class="ms-export-btn" onclick="exportTableToExcel('summaryStatusTable', document.getElementById('summaryModalTitle').innerText + '_Status')">
+          <i data-lucide="download" style="width:14px;height:14px;"></i> Export Status
+        </button>
+        <button class="ms-export-btn" onclick="exportTableToExcel('summaryDetailTable', document.getElementById('summaryModalTitle').innerText + '_Details')">
+          <i data-lucide="download" style="width:14px;height:14px;"></i> Export Details
+        </button>
+        <button id="summaryModalClose" class="ms-modal-close" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+    <div class="ms-modal-body summary-split">
+      
+      <div class="ms-table-wrapper" style="flex-shrink: 0;">
+        <table class="ms-table" id="summaryStatusTable">
+          <thead>
+            <tr>
+              <th>Status / Group</th>
+              <th style="text-align: right;">Total Weight (Tons)</th>
+            </tr>
+          </thead>
+          <tbody id="summaryModalStatusBody">
+          </tbody>
+          <tfoot>
+            <tr style="background: rgba(128,128,128,0.03);">
+              <td style="text-align: right; font-weight: 800; color: var(--text-secondary);">Grand Total:</td>
+              <td id="summaryModalTotalWeight" style="text-align: right; font-weight: 800; color: var(--text-primary);">0.00 Tons</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <h4 style="margin-top: 16px; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary); flex-shrink: 0;">Detailed Breakdown</h4>
+      <div class="ms-table-wrapper" style="max-height: 350px; overflow-y: auto;">
+        <table class="ms-table" id="summaryDetailTable">
+          <thead>
+            <tr>
+              <th>Batch</th>
+              <th>Type</th>
+              <th>Plate/Coil ID</th>
+              <th>Bin</th>
+              <th>SLocation</th>
+              <th>Status</th>
+              <th>Weight</th>
+              <th>Entry Time</th>
+            </tr>
+          </thead>
+          <tbody id="summaryModalDetailBody">
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+<script src="/static/material_status.js" defer></script>
+{% endblock %}

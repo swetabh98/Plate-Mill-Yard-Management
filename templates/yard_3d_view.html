@@ -1,7 +1,21 @@
+<!-- templates/yard_3d_view.html -->
 {% extends "base.html" %}
 
 {% block extra_head %}
+<script>
+  /* Minimal hook to route mobile users to the mobile flow if not overridden */
+  if ((window.innerWidth <= 768 || /Mobi|Android/i.test(navigator.userAgent)) && !window.location.search.includes('desktop=1')) {
+      if (!window.location.search.includes('mobile=1')) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('mobile', '1');
+          window.location.replace(url.toString());
+      }
+  }
+</script>
 <link rel="stylesheet" href="/static/yard_3d_view.css">
+<link rel="stylesheet" href="/static/yard_3d_crane_demo.css">
+<link rel="stylesheet" href="/static/yard_crane_executive.css">
+<script defer src="/static/yard_3d_overlay_layout.js"></script>
 <script type="importmap">
 {
   "imports": {
@@ -11,6 +25,632 @@
   }
 }
 </script>
+
+<style>
+/* ============================================================
+   FILTERS & TOOLS COMPACT RESPONSIVE SIZE FIX ONLY
+   No JS / filter logic changed. This only reduces control sizes,
+   removes the inner scrollbar, and keeps Dispatch below the panel.
+============================================================ */
+#filters {
+  top: 18px !important;
+  left: calc(var(--nav-w, 240px) + 18px) !important;
+  right: 18px !important;
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  padding: 6px 10px 8px !important;
+  overflow: visible !important;
+  z-index: 1000005 !important;
+}
+
+#filters .filters-head {
+  position: relative !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  margin-bottom: 4px !important;
+  padding-right: 34px !important;
+}
+
+#filters .filters-title {
+  font-size: 13px !important;
+  line-height: 20px !important;
+  letter-spacing: .08em !important;
+}
+
+#filtersToggle {
+  position: absolute !important;
+  top: 50% !important;
+  right: 3px !important;
+  transform: translateY(-50%) !important;
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  z-index: 1000007 !important;
+}
+
+#filters.filters-collapsed {
+  width: min(340px, calc(100vw - var(--nav-w, 240px) - 36px)) !important;
+  max-height: 36px !important;
+  min-height: 36px !important;
+  right: auto !important;
+  overflow: visible !important;
+}
+
+#filters.filters-collapsed #filtersBody {
+  display: none !important;
+}
+
+#filters.filters-collapsed #filtersToggle {
+  transform: translateY(-50%) rotate(180deg) !important;
+}
+
+#filtersBody {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+
+#filters .filters-row {
+  gap: 6px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+#filters .row-primary {
+  display: grid !important;
+  grid-template-columns: minmax(168px, .9fr) repeat(5, minmax(96px, 1fr)) !important;
+  align-items: end !important;
+  gap: 5px 6px !important;
+  padding: 0 !important;
+}
+
+#filters .row-secondary {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  width: 100% !important;
+  padding: 0 !important;
+}
+
+#filters .divider-vert {
+  display: none !important;
+}
+
+#filters .search-wrap,
+#filters .tools-group,
+#filters .focus-chip-container {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#filters .search-wrap {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  flex: 1 1 460px !important;
+  max-width: 650px !important;
+}
+
+#filters .tools-group {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  flex: 0 1 auto !important;
+}
+
+#filters .focus-chip-container {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  flex: 0 1 auto !important;
+}
+
+#filters #searchIds {
+  flex: 0 1 300px !important;
+  width: 300px !important;
+  min-width: 170px !important;
+  max-width: 360px !important;
+}
+
+#filters .filter-lbl {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  gap: 2px !important;
+}
+
+#filters .filter-lbl > span {
+  font-size: 8px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+#filters .modern-input,
+#filters .modern-btn,
+#filters .toggle-group {
+  height: 24px !important;
+  min-height: 24px !important;
+}
+
+#filters .modern-input {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  font-size: 11px !important;
+  line-height: 1.1 !important;
+  border-radius: 9px !important;
+  padding: 1px 9px !important;
+}
+
+#filters select.modern-input {
+  padding-right: 24px !important;
+}
+
+#filters .combo-trigger {
+  height: 24px !important;
+  min-height: 24px !important;
+  width: 100% !important;
+  padding: 1px 9px !important;
+}
+
+#filters .combo-trigger span:first-child {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+#filters .modern-btn {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 10px !important;
+  font-size: 11px !important;
+  border-radius: 9px !important;
+  white-space: nowrap !important;
+}
+
+#filters #searchBtn,
+#filters #applyBtn,
+#filters #resetBtn {
+  min-width: 58px !important;
+}
+
+#filters #mixedLotBtn {
+  min-width: 76px !important;
+}
+
+#filters #bayFocusBtn {
+  min-width: 72px !important;
+}
+
+#filters #materialStatusBtn {
+  min-width: 120px !important;
+  max-width: 140px !important;
+}
+
+#filters .toggle-group {
+  padding: 1px 8px !important;
+  gap: 8px !important;
+  border-radius: 10px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#filters .modern-toggle {
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 3px !important;
+  font-size: 10px !important;
+  gap: 4px !important;
+  white-space: nowrap !important;
+}
+
+#filters .modern-toggle input {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+#filters .bin-focus-tool {
+  width: 170px !important;
+  min-width: 145px !important;
+  max-width: 185px !important;
+  flex: 0 1 170px !important;
+}
+
+#filters .dropdown-wrap {
+  min-width: 0 !important;
+  max-width: 140px !important;
+}
+
+#filters .focus-chip {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 8px !important;
+  font-size: 10.5px !important;
+}
+
+#filters .filter-combo-dropdown,
+#materialStatusDropdown {
+  z-index: 1000008 !important;
+}
+
+#dispatchDrawerBtn {
+  top: 172px !important;
+  right: 22px !important;
+  z-index: 1000004 !important;
+}
+
+@media (max-width: 1280px) {
+  #filters {
+    right: 18px !important;
+    max-width: calc(100vw - var(--nav-w, 240px) - 36px) !important;
+  }
+
+  #filters .row-primary {
+    grid-template-columns: minmax(160px, .9fr) repeat(5, minmax(88px, 1fr)) !important;
+  }
+
+  #filters .search-wrap {
+    flex: 1 1 390px !important;
+    max-width: 520px !important;
+  }
+
+  #filters #searchIds {
+    flex-basis: 240px !important;
+    width: 240px !important;
+    max-width: 280px !important;
+  }
+
+  #filters .tools-group {
+    flex-wrap: wrap !important;
+  }
+
+  #dispatchDrawerBtn {
+    top: 170px !important;
+    right: 18px !important;
+  }
+}
+
+@media (max-width: 980px) {
+  #filters {
+    right: 14px !important;
+    max-width: calc(100vw - var(--nav-w, 240px) - 32px) !important;
+  }
+
+  #filters .row-primary {
+    grid-template-columns: repeat(3, minmax(115px, 1fr)) !important;
+  }
+
+  #filters .search-wrap {
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+    flex-wrap: nowrap !important;
+  }
+
+  #filters #searchIds {
+    flex: 1 1 180px !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+
+  #dispatchDrawerBtn {
+    top: 210px !important;
+    right: 16px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  #filters {
+    left: 12px !important;
+    right: 12px !important;
+    max-width: calc(100vw - 24px) !important;
+  }
+
+  #filters.filters-collapsed {
+    width: min(340px, calc(100vw - 24px)) !important;
+  }
+
+  #filters .row-primary {
+    grid-template-columns: repeat(2, minmax(112px, 1fr)) !important;
+  }
+
+  #filters .tools-group {
+    flex-wrap: wrap !important;
+  }
+
+  #dispatchDrawerBtn {
+    top: 250px !important;
+    right: 14px !important;
+  }
+}
+
+/* ============================================================
+   TARGETED FINAL HTML FIX ONLY
+============================================================ */
+#filters {
+  padding: 4px 10px 5px !important;
+}
+
+#filters .filters-head {
+  height: 18px !important;
+  min-height: 18px !important;
+  margin-bottom: 3px !important;
+}
+
+#filters .filters-title {
+  line-height: 18px !important;
+}
+
+#filtersBody {
+  gap: 3px !important;
+}
+
+#filters .row-primary {
+  display: grid !important;
+  grid-template-columns: 230px 150px 150px 210px !important;
+  align-items: end !important;
+  justify-content: start !important;
+  gap: 4px 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+#filters .row-primary .divider-vert,
+#filters .row-secondary .divider-vert {
+  display: none !important;
+}
+
+#filters .toggle-group {
+  width: 230px !important;
+  min-width: 230px !important;
+  max-width: 230px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  padding: 2px 8px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+#filters .modern-toggle {
+  flex: 0 0 auto !important;
+  min-width: max-content !important;
+  max-width: none !important;
+  white-space: nowrap !important;
+}
+
+#filters .modern-toggle span {
+  white-space: nowrap !important;
+}
+
+#filters .filter-lbl,
+#filters .customer-filter-lbl,
+#filters .city-inline,
+#filters .search-inline {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#filters .filter-lbl .modern-input,
+#filters .filter-lbl select.modern-input,
+#filters .customer-filter-lbl .filter-combo,
+#filters .customer-filter-lbl .combo-trigger,
+#filters #customerFilterBtn,
+#filters .search-inline #searchIds {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#filters .row-secondary {
+  display: flex !important;
+  align-items: end !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  width: 100% !important;
+  padding: 0 !important;
+  margin-top: 0 !important;
+}
+
+#filters .city-inline {
+  flex: 0 0 155px !important;
+  width: 155px !important;
+}
+
+#filters .search-inline {
+  display: flex !important;
+  align-items: end !important;
+  flex: 0 0 250px !important;
+  width: 250px !important;
+}
+
+#filters .search-inline #searchIds {
+  flex: 0 0 100% !important;
+}
+
+#filters .row-secondary .search-wrap {
+  display: flex !important;
+  align-items: end !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: none !important;
+}
+
+#filters .row-secondary .tools-group {
+  display: flex !important;
+  align-items: end !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  flex: 0 1 auto !important;
+  max-width: 100% !important;
+}
+
+#filters .bin-focus-tool {
+  width: 170px !important;
+  min-width: 145px !important;
+  max-width: 185px !important;
+  flex: 0 0 170px !important;
+}
+
+#filters .dropdown-wrap {
+  flex: 0 0 140px !important;
+  width: 140px !important;
+  min-width: 0 !important;
+  max-width: 140px !important;
+}
+
+#filters #materialStatusBtn {
+  width: 140px !important;
+  min-width: 120px !important;
+  max-width: 140px !important;
+}
+
+#filters .focus-chip-container {
+  flex: 0 1 auto !important;
+}
+
+#search-details,
+#search-mini-details,
+#mixed-lot-panel,
+#color-legend-box,
+#bin-detail-panel {
+  z-index: 1000020 !important;
+}
+
+#dispatchBackdrop {
+  z-index: 1000021 !important;
+}
+
+#dispatchDrawer {
+  z-index: 1000022 !important;
+}
+
+#dispatchDrawerBtn {
+  top: 126px !important;
+  right: 22px !important;
+  z-index: 1000008 !important;
+}
+
+#materialStatusDropdown,
+#filters .filter-combo-dropdown {
+  z-index: 1000025 !important;
+}
+
+#filters .customer-filter-lbl,
+#filters .bin-focus-tool,
+#filters #customerFilterCombo,
+#filters #binFocusCombo {
+  position: relative !important;
+  overflow: visible !important;
+}
+
+#customerFilterDropdown,
+#binFocusDropdown {
+  position: absolute !important;
+  top: calc(100% + 6px) !important;
+  left: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  z-index: 1000027 !important;
+}
+
+#customerFilterDropdown {
+  width: min(430px, max(100%, 360px)) !important;
+  max-height: min(420px, calc(100vh - 180px)) !important;
+}
+
+#binFocusDropdown {
+  width: min(380px, max(100%, 320px)) !important;
+  max-height: min(360px, calc(100vh - 180px)) !important;
+}
+
+#materialStatusDropdown,
+#bayFocusPanel {
+  position: fixed !important;
+  right: auto !important;
+  transform: none !important;
+  z-index: 1000025 !important;
+}
+
+@media (max-width: 1280px) {
+  #filters .row-primary {
+    grid-template-columns: 230px 150px 150px 210px !important;
+  }
+
+  #filters .row-secondary {
+    flex-wrap: wrap !important;
+  }
+
+  #dispatchDrawerBtn {
+    top: 150px !important;
+    right: 18px !important;
+  }
+}
+
+@media (max-width: 980px) {
+  #filters .row-primary {
+    grid-template-columns: 1fr 1fr !important;
+  }
+
+  #filters .toggle-group,
+  #filters .city-inline,
+  #filters .search-inline {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  #filters .row-secondary .search-wrap,
+  #filters .row-secondary .tools-group {
+    flex-wrap: wrap !important;
+  }
+
+  #dispatchDrawerBtn {
+    top: 190px !important;
+    right: 16px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  #filters .row-primary {
+    grid-template-columns: 1fr !important;
+  }
+
+  #filters .toggle-group,
+  #filters .city-inline,
+  #filters .search-inline {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #dispatchDrawerBtn {
+    top: 230px !important;
+    right: 14px !important;
+  }
+}
+</style>
+
 {% endblock %}
 
 {% block content %}
@@ -29,7 +669,6 @@
   </div>
 
   <div id="filtersBody">
-    <!-- Row 1: Toggles + Dropdowns -->
     <div class="filters-row row-primary">
       <div class="toggle-group">
         <label class="modern-toggle">
@@ -49,20 +688,6 @@
       <div class="divider-vert"></div>
 
       <label class="filter-lbl">
-        <span>Status</span>
-        <select id="statusFilter" multiple size="1" class="modern-input">
-          <option value="all">All</option>
-          <option value="finished good">Finished Good (FG)</option>
-          <option value="wip">Work In Progress (WIP)</option>
-          <option value="gfa">Good for Availability (GFA)</option>
-          <option value="psfs">Prime Stock For Sale (PSFS)</option>
-          <option value="ready for dispatch">Ready for Dispatch</option>
-          <option value="rejected">Rejected</option>
-          <option value="others">Others</option>
-        </select>
-      </label>
-
-      <label class="filter-lbl">
         <span>FI Status</span>
         <select id="fiRelFilter" multiple size="1" class="modern-input">
           <option value="all">All</option>
@@ -76,25 +701,39 @@
         </select>
       </label>
 
-      <label class="filter-lbl">
+      <label class="filter-lbl customer-filter-lbl">
         <span>Customer</span>
-        <select id="customerFilter" multiple size="1" class="modern-input">
-          <option value="all">All</option>
+        <select id="customerFilter" multiple size="1" class="modern-input native-hidden-select" aria-hidden="true" tabindex="-1">
+          <option value="all" selected>All</option>
         </select>
+        <div id="customerFilterCombo" class="filter-combo" data-filter-combo="customer">
+          <button id="customerFilterBtn" type="button" class="modern-input combo-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <span id="customerFilterBtnText">All Customers</span>
+            <span class="chevron">▼</span>
+          </button>
+
+          <div id="customerFilterDropdown" class="filter-combo-dropdown" role="listbox">
+            <input id="customerFilterSearch" class="modern-input combo-search" type="text" placeholder="Type customer..." autocomplete="off" />
+            <div id="customerFilterOptions" class="combo-options"></div>
+          </div>
+        </div>
       </label>
 
-      <label class="filter-lbl">
+    </div>
+
+    <div class="filters-row row-secondary">
+      <label class="filter-lbl city-inline">
         <span>Customer City</span>
         <select id="customerCityFilter" multiple size="1" class="modern-input">
           <option value="all">All</option>
         </select>
       </label>
-    </div>
 
-    <!-- Row 2: Search + Tools -->
-    <div class="filters-row row-secondary">
-      <div class="search-wrap">
+      <div class="search-inline">
         <input id="searchIds" placeholder="Search IDs (e.g. 001 002)" class="modern-input" />
+      </div>
+
+      <div class="search-wrap">
         <button id="searchBtn" class="modern-btn primary">Find</button>
         <button id="applyBtn" class="modern-btn primary-alt">Apply</button>
         <button id="resetBtn" class="modern-btn danger">Reset</button>
@@ -109,6 +748,23 @@
         <button id="bayFocusBtn" class="modern-btn secondary" type="button">
           Focus Bay
         </button>
+
+        <div id="binFocusTool" class="bin-focus-tool" title="Type/select one loaded bin to focus, highlight, and open its item list">
+          <input id="binFocusSearch" class="modern-input bin-focus-search native-hidden-select" type="text" autocomplete="off" aria-hidden="true" tabindex="-1" />
+          <select id="binFocusSelect" class="modern-input bin-focus-select native-hidden-select" aria-hidden="true" tabindex="-1">
+            <option value="">Select Bin</option>
+          </select>
+          <div id="binFocusCombo" class="filter-combo bin-filter-combo">
+            <button id="binFocusBtn" type="button" class="modern-input combo-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span id="binFocusBtnText">Select Bin</span>
+              <span class="chevron">▼</span>
+            </button>
+            <div id="binFocusDropdown" class="filter-combo-dropdown" role="listbox">
+              <input id="binFocusDropdownSearch" class="modern-input combo-search" type="text" placeholder="Type bin..." autocomplete="off" />
+              <div id="binFocusOptions" class="combo-options"></div>
+            </div>
+          </div>
+        </div>
 
         <div id="materialStatusDropdownWrap" class="dropdown-wrap">
           <button id="materialStatusBtn" class="modern-btn secondary" type="button">
@@ -132,9 +788,12 @@
           Focused: <strong id="bayFocusActiveLabel"></strong>
           <button id="bayFocusCloseBtn" type="button" title="Close Focus" class="close-chip-btn">✕</button>
         </span>
+        <span id="binFocusActiveChip" class="focus-chip bin-focus-chip" style="display:none;">
+          Bin: <strong id="binFocusActiveLabel"></strong>
+          <button id="binFocusCloseBtn" type="button" title="Close Bin Focus" class="close-chip-btn">✕</button>
+        </span>
       </div>
 
-      <!-- Hidden filters preserved for JS -->
       <label style="display:none;" aria-hidden="true">
         <select id="topStackFilter" multiple size="1">
           <option value="all">All</option>
@@ -164,7 +823,6 @@
   </div>
 </div>
 
-<!-- ─── COLOR LEGEND (Floating) ───────────────────────────── -->
 <div id="color-legend-box" class="right-panel floating-box">
   <div class="panel-hdr">
     <span>Color Legend</span>
@@ -175,7 +833,6 @@
   </div>
 </div>
 
-<!-- ─── BOTTOM LEGEND / TIMELINE BAR ─────────────────────── -->
 <div id="tools-card" class="compact-panel bottom-panel">
   <div id="legendToggle" class="legend-toggle" role="button" tabindex="0" aria-label="Toggle Legends and Timeline">
     <span>Legends &amp; Timeline</span>
@@ -198,7 +855,6 @@
   </div>
 </div>
 
-<!-- ─── DETAILS PANEL (Customer-wise) ────────────────────── -->
 <div id="search-details" class="right-panel full-height-panel" aria-live="polite">
   <div class="panel-hdr">
     <span>Details (Customer-wise)</span>
@@ -211,7 +867,6 @@
   <div id="search-details-body" class="panel-scroll-body"></div>
 </div>
 
-<!-- ─── MINI DETAILS PANEL ───────────────────────────────── -->
 <div id="search-mini-details" class="right-panel floating-box" aria-live="polite">
   <div class="panel-hdr">
     <span id="miniTitle">Plate/Coil Details</span>
@@ -220,7 +875,6 @@
   <div class="panel-scroll-body" id="search-mini-body"></div>
 </div>
 
-<!-- ─── MIXED LOT PANEL ──────────────────────────────────── -->
 <div id="mixed-lot-panel" class="right-panel full-height-panel" aria-live="polite">
   <div class="panel-hdr">
     <span>Mixed Lot (Bin-wise)</span>
@@ -233,7 +887,6 @@
   <div id="mixed-lot-body" class="panel-scroll-body"></div>
 </div>
 
-<!-- ─── UI OVERLAY — NavCube ─────────────────────────────── -->
 <div id="ui-overlay" aria-hidden="false">
   <div class="ui-card">
     <canvas id="navcube" width="100" height="100"
@@ -242,7 +895,238 @@
   </div>
 </div>
 
-<!-- ─── DISPATCH DRAWER ──────────────────────────────────── -->
+<!-- Crane Manager: visual settings only; admin changes saved centrally, no inventory writes. -->
+<section id="ef-crane-demo-panel" aria-label="3D yard crane simulation" data-state="ready">
+  <div class="ef-crane-header">
+    <div class="ef-crane-heading">
+      <div class="ef-crane-symbol" aria-hidden="true">⚙</div>
+      <div>
+        <span class="ef-crane-title">Yard Crane Simulation</span>
+        <span class="ef-crane-subtitle" id="efCraneSubtitle">EF · 5 upper EOT + 2 lower semi-gantry</span>
+      </div>
+    </div>
+    <button id="efCraneCollapse" type="button" aria-controls="efCraneBody" aria-expanded="true">Collapse</button>
+  </div>
+  <div class="ef-crane-body" id="efCraneBody">
+    <div class="ef-crane-notice">SIMULATION ONLY · No live crane commands or material transactions. Only visual crane configuration is stored centrally. Model clearances are illustrative, not plant-certified.</div>
+    <div class="yard-crane-panel-grid">
+      <label class="ef-crane-select-label" for="efCraneBay">Bay
+        <select id="efCraneBay" class="ef-crane-select" aria-label="Choose bay for crane simulation"></select>
+      </label>
+      <label class="ef-crane-select-label" for="efCraneSelect">Crane
+        <select id="efCraneSelect" class="ef-crane-select" aria-label="Choose crane to animate"></select>
+      </label>
+    </div>
+    <div class="ef-crane-state-row">
+      <span id="efCraneState" class="ef-crane-state">Loading</span>
+      <span class="ef-crane-step" id="efCraneStep">0 / 6</span>
+    </div>
+    <div class="ef-crane-message" id="efCraneMessage" aria-live="polite">Preparing 3D cranes...</div>
+    <div class="ef-crane-track" role="progressbar" aria-label="Crane simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="efCraneProgress" class="ef-crane-track-inner"></div>
+    </div>
+    <div class="ef-crane-metadata">
+      <div class="ef-crane-meta-plate"><span class="ef-crane-meta-label">Plate / Batch ID</span><strong class="ef-crane-meta-value" id="efCranePlate">-</strong></div>
+      <div><span class="ef-crane-meta-label">Pickup Bin</span><strong class="ef-crane-meta-value" id="efCraneSource">-</strong></div>
+      <div><span class="ef-crane-meta-label">Placement Bin</span><strong class="ef-crane-meta-value" id="efCraneDestination">-</strong></div>
+    </div>
+    <div class="ef-crane-controls">
+      <button type="button" id="efCraneRun" disabled>▶ Run Selected Crane</button>
+      <button type="button" id="efCraneRunAll" disabled>▶ Run All (Coordinated)</button>
+      <button type="button" id="efCraneRunYard" disabled>▶ Run Entire Yard (All Configured Cranes)</button>
+      <button type="button" id="efCraneStop" disabled>■ Stop All</button>
+      <button type="button" id="efCraneReset">↺ Reset All</button>
+    </div>
+    <div class="ef-crane-preferences">
+      <label for="efCraneFollow"><input type="checkbox" id="efCraneFollow" checked> Follow Crane</label>
+      <button type="button" id="efCraneVisibility" aria-pressed="true">Hide Cranes</button>
+      <button type="button" id="efCraneConfigure" hidden aria-haspopup="dialog" aria-controls="yard-crane-manager">⚙ Configure Cranes</button>
+      <button type="button" id="efCraneExecutive" disabled title="Open plant-wide executive monitoring presentation">◈ Executive View · Yard Command Centre</button>
+    </div>
+    <div class="ef-crane-units-title" id="efCraneUnitsTitle">Crane status</div>
+    <div id="efCraneStatusList" class="ef-crane-unit-list" aria-label="Crane statuses"></div>
+    <div id="efCraneSafetySummary" class="ef-crane-safety-summary"></div>
+    <div class="ef-crane-footer">Individual cycle: <b>20 s</b> plus placement preview. Coordinated mode separates lower and upper operations. <span id="efCraneCountdown">20s</span>. Original plate positions are restored.</div>
+  </div>
+</section>
+
+<div id="yard-crane-manager" class="yard-crane-manager" hidden role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+  <div class="yard-crane-backdrop" data-cm-close="1"></div>
+  <div class="yard-crane-dialog" role="document">
+    <header class="yard-crane-dialog-header">
+      <div>
+        <h2 id="cmTitle">Crane Configuration Manager</h2>
+        <p>Configure EOT and semi-gantry cranes by bay. Changes affect the 3D illustration only.</p>
+      </div>
+      <button type="button" id="cmClose" class="yard-crane-icon-button" aria-label="Close crane manager">✕</button>
+    </header>
+    <div class="yard-crane-dialog-scroll">
+      <div class="yard-crane-notice">These are <strong>centrally saved visual settings (admin-only edits)</strong> (not actual crane limits). Unknown rail geometry must be checked by site engineering. A shared runway uses protected LT slots; the simulator rejects invalid configurations.</div>
+      <div class="yard-crane-manager-top">
+        <label class="yard-crane-field" for="cmBay">Bay
+          <select id="cmBay" class="yard-crane-input"></select>
+        </label>
+        <div class="yard-crane-add-controls">
+          <button id="cmAddEOT" type="button" class="yard-crane-btn yard-crane-btn-primary">+ Add EOT</button>
+          <button id="cmAddSG" type="button" class="yard-crane-btn yard-crane-btn-teal">+ Add Semi-Gantry</button>
+        </div>
+      </div>
+      <p id="cmBaySummary" class="yard-crane-helper">Select a bay and add a crane.</p>
+      <div class="yard-crane-manager-layout">
+        <aside class="yard-crane-list-wrap" aria-label="Configured cranes">
+          <strong class="yard-crane-section-label">Cranes in selected bay</strong>
+          <div id="cmList" class="yard-crane-list"></div>
+        </aside>
+        <section class="yard-crane-editor" aria-label="Edit crane settings">
+          <h3 id="cmEditorTitle">Crane settings</h3>
+          <div id="cmEmpty" class="yard-crane-empty">Choose or add a crane to edit its travel limits and geometry.</div>
+          <div id="cmFields" hidden>
+            <div class="yard-crane-field-grid">
+              <label class="yard-crane-field" for="cmCraneId">Crane ID
+                <input id="cmCraneId" class="yard-crane-input" type="text" readonly>
+              </label>
+              <label class="yard-crane-field" for="cmCraneType">Crane type
+                <input id="cmCraneType" class="yard-crane-input" type="text" readonly>
+              </label>
+              <label class="yard-crane-field" for="cmLTStart">LT start station
+                <select id="cmLTStart" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmLTEnd">LT end station
+                <select id="cmLTEnd" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmCTStart">CT start row
+                <select id="cmCTStart" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmCTEnd">CT end row
+                <select id="cmCTEnd" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmParkLT">LT parking station
+                <select id="cmParkLT" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmParkCT">CT parking row
+                <select id="cmParkCT" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmRunway">Runway group
+                <select id="cmRunway" class="yard-crane-input">
+                  <option value="main">Main shared LT runway</option>
+                  <option value="secondary">Separate LT runway (requires non-overlapping geometry)</option>
+                </select>
+              </label>
+              <label class="yard-crane-field" for="cmCarryY">Carry height (illustrative 3D units)
+                <input id="cmCarryY" class="yard-crane-input" type="number" step="1" min="1" max="1000">
+              </label>
+            </div>
+            <div id="cmSemiFields" class="yard-crane-semi-fields" hidden>
+              <strong class="yard-crane-section-label">Semi-gantry supporting sides</strong>
+              <div class="yard-crane-field-grid">
+                <label class="yard-crane-field" for="cmFixedEnd">Fixed-leg side
+                  <select id="cmFixedEnd" class="yard-crane-input">
+                    <option value="start">Start-row side</option>
+                    <option value="end">End-row side</option>
+                  </select>
+                </label>
+                <label class="yard-crane-field" for="cmTrackSide">Elevated track side (opposite)
+                  <input id="cmTrackSide" class="yard-crane-input" type="text" readonly>
+                </label>
+              </div>
+              <p class="yard-crane-helper">EF default: fixed ground-running leg on <strong>A</strong> side; elevated track on <strong>E</strong> side. Two semi-gantries on the same runway cannot pass.</p>
+            </div>
+            <div class="yard-crane-editor-actions">
+              <button id="cmApplyCrane" type="button" class="yard-crane-btn yard-crane-btn-primary">Apply Crane Settings</button>
+              <button id="cmDeleteCrane" type="button" class="yard-crane-btn yard-crane-btn-danger">Remove Crane</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div id="cmMessage" class="yard-crane-manager-message" aria-live="polite"></div>
+    </div>
+    <footer class="yard-crane-dialog-footer">
+      <div class="yard-crane-file-actions">
+        <button id="cmExport" type="button" class="yard-crane-btn">Export JSON</button>
+        <button id="cmImport" type="button" class="yard-crane-btn">Import JSON</button>
+        <input id="cmImportInput" type="file" accept=".json,application/json" hidden>
+        <button id="cmDefaults" type="button" class="yard-crane-btn">Restore EF Defaults</button>
+      </div>
+      <div class="yard-crane-save-actions">
+        <button id="cmCancel" type="button" class="yard-crane-btn">Cancel</button>
+        <button id="cmSaveAll" type="button" class="yard-crane-btn yard-crane-btn-primary">Validate &amp; Save to Server</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- Additive executive presentation: the existing #canvas-container is temporarily
+     displayed here and restored to its original parent when this mode is closed. -->
+<section id="yard-exec-overlay" class="yard-exec-overlay" hidden aria-hidden="true" aria-label="Yard Command Centre executive monitoring view">
+  <div class="yard-exec-backdrop" aria-hidden="true"></div>
+  <header class="yard-exec-header">
+    <div class="yard-exec-mark" aria-hidden="true">JS</div>
+    <div class="yard-exec-brand">
+      <small>JINDAL STEEL · RAIGARH PLANT</small>
+      <h1>Yard Command Centre</h1>
+      <p>Plant-wide Crane Operations · 3D Yard Intelligence · Executive Monitoring</p>
+    </div>
+    <span class="yard-exec-mode" aria-label="Simulation only">SIMULATION</span>
+    <div class="yard-exec-hdr-actions">
+      <button type="button" id="yardExecDetailsToggle" class="yard-exec-btn is-quiet" aria-label="Show operational details">☷ Details</button>
+      <button type="button" id="yardExecFullscreen" class="yard-exec-btn is-quiet" title="Toggle fullscreen presentation">⛶ Fullscreen</button>
+      <button type="button" id="yardExecClose" class="yard-exec-btn is-close" title="Return to the standard 3D Yard">✕ Exit</button>
+    </div>
+  </header>
+  <div class="yard-exec-kpis" aria-label="Simulated yard overview">
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Configured Cranes</span><strong id="yardExecTotal">0</strong></div>
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Configured Bays</span><strong id="yardExecBays">0</strong></div>
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Simulated In Motion</span><strong id="yardExecActive">0</strong></div>
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Waiting / Cancelled</span><strong id="yardExecWaiting">0</strong></div>
+    <div class="yard-exec-data-card"><strong>LIVE FEED: NOT CONNECTED</strong><span>All positions and statuses shown are illustrative simulation values.</span></div>
+  </div>
+  <div class="yard-exec-stage" aria-label="Interactive plant-wide 3D yard view">
+    <div id="yardExecCanvasSlot" class="yard-exec-stage-canvas"></div>
+    <div class="yard-exec-stage-head">
+      <strong>Interactive 3D Crane Network</strong>
+      <small id="yardExecStageSubtitle">Entire Yard</small>
+    </div>
+    <div class="yard-exec-stage-legend" aria-hidden="true">
+      <span><i></i>EOT Bridge</span>
+      <span><i class="is-sg"></i>Semi-Gantry</span>
+      <span><i class="is-trail"></i>Illustrative movement path</span>
+    </div>
+  </div>
+  <aside class="yard-exec-side" aria-label="Crane fleet inspection and activity">
+    <div class="yard-exec-side-head">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <h2>Operations Intelligence</h2>
+        <button type="button" id="yardExecDetailsClose" class="yard-exec-btn is-quiet" aria-label="Hide details">✕</button>
+      </div>
+      <label class="yard-exec-field" for="yardExecBay">
+        <select id="yardExecBay" aria-label="Focus on selected bay"><option value="ALL">Entire Yard · All Bays</option></select>
+      </label>
+      <div id="yardExecSummary" style="font-size:10px;color:#a9c1d9;margin-top:8px;">System ready · Simulation only</div>
+      <div class="yard-exec-progress-wrap" role="progressbar" aria-label="Fleet simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="yardExecProgress" class="yard-exec-progress"></div></div>
+    </div>
+    <div class="yard-exec-side-scroll">
+      <div class="yard-exec-section-head"><h3>Bay Health</h3><small>Simulated / configured</small></div>
+      <div id="yardExecBayTiles" class="yard-exec-bay-tiles"></div>
+      <div class="yard-exec-section-head"><h3>Crane Fleet</h3><small id="yardExecMobileCount">0 cranes</small></div>
+      <div id="yardExecCraneList" class="yard-exec-crane-list"></div>
+      <div class="yard-exec-section-head"><h3>Crane Drill-Down</h3><small>Read-only</small></div>
+      <div id="yardExecCraneDetails"></div>
+      <div class="yard-exec-section-head"><h3>Simulation Event Feed</h3><small>Not PLC telemetry</small></div>
+      <div id="yardExecFeed"></div>
+    </div>
+  </aside>
+  <footer class="yard-exec-bottom">
+    <button type="button" id="yardExecRun" class="yard-exec-btn is-primary">▶ Run Entire Yard</button>
+    <button type="button" id="yardExecStop" class="yard-exec-btn is-stop" disabled>■ Stop All</button>
+    <button type="button" id="yardExecReset" class="yard-exec-btn">↺ Reset</button>
+    <span class="yard-exec-divider" aria-hidden="true"></span>
+    <button type="button" id="yardExecViewAll" class="yard-exec-btn">◈ Whole Yard</button>
+    <button type="button" id="yardExecTrails" class="yard-exec-btn is-quiet" aria-pressed="true">Movement Trails</button>
+    <button type="button" id="yardExecLabels" class="yard-exec-btn is-quiet" aria-pressed="true">Crane Labels</button>
+    <div class="yard-exec-bottom-note">Demonstration only. No live crane control or inventory changes; visual configuration is centrally stored. No certified collision monitoring.</div>
+  </footer>
+</section>
+
 <button id="dispatchDrawerBtn" class="modern-btn primary floating-action" title="Open dispatch suggestions">
   <span class="mono">🚚</span> Dispatch
 </button>
@@ -261,15 +1145,11 @@
       <button id="dispatchCloseBtn" class="modern-btn secondary icon-only" title="Close">✕</button>
     </div>
   </div>
-
   <div class="drawer-body">
-    <!-- AI Summary -->
     <div id="dsAiSummary" class="ai-summary">
       <div class="ai-summary-title">✨ AI Yard Manager Summary</div>
       <div id="dsAiSummaryText">Generating insights…</div>
     </div>
-
-    <!-- Customer Search -->
     <div class="ds-searchbar-container">
       <div class="ds-searchbar">
         <input id="dsCustomerSearch" class="modern-input" type="text"
@@ -281,13 +1161,9 @@
         <div id="dsCustomerDropdownList" class="ds-dd" role="listbox"></div>
       </div>
     </div>
-
-    <!-- Cards Container -->
     <div id="dsBody" class="ds-cards-container"></div>
   </div>
 </div>
-
-<!-- Theme toggle is provided globally by base.html to avoid duplicate IDs. -->
 
 {% endblock %}
 
@@ -298,80 +1174,81 @@
   const assigned_bins = {{ assigned_bins | tojson }};
 </script>
 <script>
-  /* ── Viewport-safe dropdown positioning for floating filter/dropdown UIs ── */
   (function () {
-    function clamp(value, min, max) {
-      return Math.max(min, Math.min(value, max));
+    function clamp(value, min, max) { return Math.max(min, Math.min(value, max)); }
+    function isDropdownOpen(dropdown) {
+      if (!dropdown) return false;
+      var cs = window.getComputedStyle(dropdown);
+      return dropdown.classList.contains('open') || (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0');
     }
-
     function placeFixedDropdown(anchor, dropdown, opts) {
       if (!anchor || !dropdown) return;
       opts = opts || {};
-
-      var gap = opts.gap || 8;
-      var minWidth = opts.minWidth || anchor.offsetWidth || 260;
+      var gap = opts.gap || 6;
+      var minWidth = opts.minWidth || anchor.offsetWidth || 220;
       var maxWidth = Math.min(opts.maxWidth || 360, window.innerWidth - 24);
       var r = anchor.getBoundingClientRect();
-      var width = clamp(Math.max(minWidth, r.width), 240, maxWidth);
-
+      var width = clamp(Math.max(minWidth, r.width), Math.min(180, maxWidth), maxWidth);
       var left = r.left;
-      if (left + width + 12 > window.innerWidth) {
-        left = r.right - width;
-      }
+      if (left + width > window.innerWidth - 12) { left = window.innerWidth - width - 12; }
       left = clamp(left, 12, window.innerWidth - width - 12);
-
       var top = r.bottom + gap;
-      var availableBelow = window.innerHeight - top - 12;
       var preferredHeight = opts.maxHeight || 320;
-      var maxHeight = Math.min(preferredHeight, Math.max(160, availableBelow));
-
-      if (availableBelow < 180 && r.top > availableBelow) {
-        maxHeight = Math.min(preferredHeight, Math.max(160, r.top - gap - 12));
-        top = Math.max(12, r.top - gap - maxHeight);
-      }
-
+      var maxHeight = Math.min(preferredHeight, window.innerHeight - top - 12);
+      maxHeight = clamp(maxHeight, 120, preferredHeight);
       dropdown.style.position = 'fixed';
       dropdown.style.top = Math.round(top) + 'px';
       dropdown.style.left = Math.round(left) + 'px';
       dropdown.style.right = 'auto';
+      dropdown.style.bottom = 'auto';
+      dropdown.style.transform = 'none';
       dropdown.style.width = Math.round(width) + 'px';
       dropdown.style.maxHeight = Math.round(maxHeight) + 'px';
+      dropdown.style.zIndex = '1000025';
     }
-
+    function positionCustomerFilterDropdown() {
+      var btn = document.getElementById('customerFilterBtn');
+      var dd  = document.getElementById('customerFilterDropdown');
+      if (!btn || !dd || !isDropdownOpen(dd)) return;
+      placeFixedDropdown(btn, dd, { minWidth: 360, maxWidth: 430, maxHeight: 420 });
+    }
+    function positionBinFocusDropdown() {
+      var btn = document.getElementById('binFocusBtn');
+      var dd  = document.getElementById('binFocusDropdown');
+      if (!btn || !dd || !isDropdownOpen(dd)) return;
+      placeFixedDropdown(btn, dd, { minWidth: 320, maxWidth: 380, maxHeight: 360 });
+    }
     function positionMaterialStatusDropdown() {
       var btn = document.getElementById('materialStatusBtn');
       var dd  = document.getElementById('materialStatusDropdown');
-      if (!btn || !dd || !dd.classList.contains('open')) return;
+      if (!btn || !dd || !isDropdownOpen(dd)) return;
       placeFixedDropdown(btn, dd, { minWidth: 280, maxWidth: 360, maxHeight: 420 });
     }
-
+    function positionBayFocusPanel() {
+      var btn = document.getElementById('bayFocusBtn');
+      var panel = document.getElementById('bayFocusPanel');
+      if (!btn || !panel || !isDropdownOpen(panel)) return;
+      placeFixedDropdown(btn, panel, { minWidth: 300, maxWidth: 380, maxHeight: 260 });
+    }
     function positionDispatchCustomerDropdown() {
       var input = document.getElementById('dsCustomerSearch');
       var list  = document.getElementById('dsCustomerDropdownList');
-      if (!input || !list) return;
-      var isOpen = list.classList.contains('open') || window.getComputedStyle(list).display !== 'none';
-      if (!isOpen) return;
+      if (!input || !list || !isDropdownOpen(list)) return;
       placeFixedDropdown(input, list, { minWidth: 300, maxWidth: 420, maxHeight: 280 });
     }
-
     function positionAllDropdowns() {
       positionMaterialStatusDropdown();
+      positionBayFocusPanel();
       positionDispatchCustomerDropdown();
     }
-
     ['click', 'input', 'keyup', 'focusin', 'mousedown'].forEach(function (evt) {
-      document.addEventListener(evt, function () {
-        window.requestAnimationFrame(positionAllDropdowns);
-      }, true);
+      document.addEventListener(evt, function () { window.requestAnimationFrame(positionAllDropdowns); }, true);
     });
     window.addEventListener('resize', positionAllDropdowns);
     window.addEventListener('scroll', positionAllDropdowns, true);
-
-    var observer = new MutationObserver(function () {
-      window.requestAnimationFrame(positionAllDropdowns);
-    });
+    var observer = new MutationObserver(function () { window.requestAnimationFrame(positionAllDropdowns); });
     document.addEventListener('DOMContentLoaded', function () {
-      ['materialStatusDropdown', 'dsCustomerDropdownList'].forEach(function (id) {
+      ['materialStatusDropdown', 'bayFocusPanel', 'dsCustomerDropdownList'].forEach(function (id) {
         var node = document.getElementById(id);
         if (node) observer.observe(node, { attributes: true, childList: true, subtree: true });
       });
@@ -381,13 +1258,8 @@
 <script type="module" src="/static/yard_3d_view.js"></script>
 
 <script>
-/* =====================================================================
-   3D VIEW STABILITY PATCH
-   Runs after the page modules and keeps base.html layout/controls intact.
-===================================================================== */
 (function () {
   const raf = (fn) => window.requestAnimationFrame ? window.requestAnimationFrame(fn) : setTimeout(fn, 0);
-
   function fireResizeSoon() {
     raf(() => {
       window.dispatchEvent(new Event('resize'));
@@ -395,7 +1267,6 @@
       setTimeout(() => window.dispatchEvent(new Event('resize')), 360);
     });
   }
-
   function bindBaseNavResize() {
     const navToggle = document.getElementById('navToggle');
     if (navToggle && !navToggle.__yardResizeBound) {
@@ -403,7 +1274,6 @@
       navToggle.addEventListener('click', fireResizeSoon, true);
     }
   }
-
   function bindFilterCollapse() {
     const root = document.getElementById('filters');
     const btn = document.getElementById('filtersToggle');
@@ -417,36 +1287,28 @@
       fireResizeSoon();
     }, true);
   }
-
   function bindLegendCollapse() {
     const card = document.getElementById('tools-card');
     const btn = document.getElementById('legendToggle');
     const hint = document.getElementById('legendToggleHint');
     if (!card || !btn || btn.__yardBound) return;
     btn.__yardBound = true;
-
     function apply(collapsed) {
       card.classList.toggle('collapsed', collapsed);
       btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
       if (hint) hint.textContent = collapsed ? 'EXPAND' : 'CLICK';
     }
     apply(localStorage.getItem('yardLegendCollapsed') === '1');
-
     btn.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       const collapsed = !card.classList.contains('collapsed');
       apply(collapsed);
       localStorage.setItem('yardLegendCollapsed', collapsed ? '1' : '0');
     }, true);
     btn.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        btn.click();
-      }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); }
     });
   }
-
   function syncTopDownToggle() {
     const clean = document.getElementById('topDownToggle');
     const injected = document.getElementById('topDown2DToggle');
@@ -461,62 +1323,63 @@
         injected.checked = clean.checked;
         injected.dispatchEvent(new Event('change', { bubbles: true }));
       });
-      injected.addEventListener('change', function () {
-        clean.checked = injected.checked;
-      });
+      injected.addEventListener('change', function () { clean.checked = injected.checked; });
     }
   }
-
   function clamp(v, min, max) { return Math.max(min, Math.min(v, max)); }
-
+  function isDropdownOpen(dropdown) {
+    if (!dropdown) return false;
+    const cs = getComputedStyle(dropdown);
+    return dropdown.classList.contains('open') || (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0');
+  }
   function placeFixedDropdown(anchor, dropdown, opts) {
     if (!anchor || !dropdown) return;
     opts = opts || {};
-    const gap = opts.gap || 8;
+    const gap = opts.gap || 6;
     const ar = anchor.getBoundingClientRect();
     const viewportW = window.innerWidth;
     const viewportH = window.innerHeight;
-    const width = clamp(Math.max(opts.minWidth || ar.width || 280, ar.width), 240, Math.min(opts.maxWidth || 420, viewportW - 24));
+    const maxWidth = Math.min(opts.maxWidth || 420, viewportW - 24);
+    const minWidth = opts.minWidth || ar.width || 220;
+    const width = clamp(Math.max(minWidth, ar.width), Math.min(180, maxWidth), maxWidth);
     let left = ar.left;
-    if (left + width > viewportW - 12) left = ar.right - width;
+    if (left + width > viewportW - 12) left = viewportW - width - 12;
     left = clamp(left, 12, viewportW - width - 12);
-
+    const top = ar.bottom + gap;
     const preferredH = opts.maxHeight || 320;
-    let maxHeight = Math.min(preferredH, viewportH - ar.bottom - gap - 12);
-    let top = ar.bottom + gap;
-    if (maxHeight < 170 && ar.top > viewportH - ar.bottom) {
-      maxHeight = Math.min(preferredH, ar.top - gap - 12);
-      top = ar.top - gap - maxHeight;
-    }
-    maxHeight = clamp(maxHeight, 160, preferredH);
-    top = clamp(top, 12, viewportH - maxHeight - 12);
-
+    const maxHeight = clamp(Math.min(preferredH, viewportH - top - 12), 120, preferredH);
     dropdown.style.position = 'fixed';
     dropdown.style.left = Math.round(left) + 'px';
     dropdown.style.top = Math.round(top) + 'px';
     dropdown.style.right = 'auto';
+    dropdown.style.bottom = 'auto';
+    dropdown.style.transform = 'none';
     dropdown.style.width = Math.round(width) + 'px';
     dropdown.style.maxHeight = Math.round(maxHeight) + 'px';
+    dropdown.style.zIndex = '1000025';
   }
-
   function positionDropdowns() {
+    const bayBtn = document.getElementById('bayFocusBtn');
+    const bayPanel = document.getElementById('bayFocusPanel');
+    if (bayBtn && bayPanel && isDropdownOpen(bayPanel)) {
+      placeFixedDropdown(bayBtn, bayPanel, { minWidth: 300, maxWidth: 380, maxHeight: 260 });
+    }
     const msBtn = document.getElementById('materialStatusBtn');
     const msDd = document.getElementById('materialStatusDropdown');
-    if (msBtn && msDd && (msDd.classList.contains('open') || getComputedStyle(msDd).display !== 'none')) {
+    if (msBtn && msDd && isDropdownOpen(msDd)) {
       placeFixedDropdown(msBtn, msDd, { minWidth: 280, maxWidth: 380, maxHeight: 420 });
     }
-
     const input = document.getElementById('dsCustomerSearch');
     const list = document.getElementById('dsCustomerDropdownList');
-    if (input && list && (list.classList.contains('open') || getComputedStyle(list).display !== 'none')) {
+    if (input && list && isDropdownOpen(list)) {
       placeFixedDropdown(input, list, { minWidth: 340, maxWidth: 460, maxHeight: 300 });
     }
   }
-
   let lastMouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   function positionTooltipNearMouse() {
     const tip = document.getElementById('tooltip');
     if (!tip || getComputedStyle(tip).display === 'none') return;
+    if (tip.dataset && tip.dataset.static === '1') return;
     const pad = 14;
     const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-w')) || 0;
     const rect = tip.getBoundingClientRect();
@@ -529,12 +1392,11 @@
     tip.style.left = Math.round(x) + 'px';
     tip.style.top = Math.round(y) + 'px';
   }
-
   function bindTooltipPositioner() {
     if (window.__yardTooltipPositionerBound) return;
     window.__yardTooltipPositionerBound = true;
     window.addEventListener('mousemove', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#filters, #tools-card, #search-details, #mixed-lot-panel, #dispatchDrawer, #dispatchBackdrop')) return;
+      if (e.target && e.target.closest && e.target.closest('#filters, #tools-card, #search-details, #mixed-lot-panel, #dispatchDrawer, #dispatchBackdrop, #bin-detail-panel, #tooltip')) return;
       lastMouse = { x: e.clientX, y: e.clientY };
       raf(positionTooltipNearMouse);
     }, true);
@@ -543,30 +1405,19 @@
       new MutationObserver(() => raf(positionTooltipNearMouse)).observe(tip, { attributes: true, childList: true, subtree: true });
     }
   }
-
   function makeMixedLotPanelsFocusable() {
     const panel = document.getElementById('mixed-lot-panel');
     if (!panel) return;
     const body = document.getElementById('mixed-lot-body');
-    if (body) {
-      body.style.overflowY = 'auto';
-      body.style.minHeight = '0';
-    }
+    if (body) { body.style.overflowY = 'auto'; body.style.minHeight = '0'; }
     panel.addEventListener('wheel', function (e) { e.stopPropagation(); }, { capture: true, passive: true });
     panel.addEventListener('pointerdown', function (e) { e.stopPropagation(); }, { capture: true });
   }
-
   function boot() {
-    bindBaseNavResize();
-    bindFilterCollapse();
-    bindLegendCollapse();
-    syncTopDownToggle();
-    positionDropdowns();
-    bindTooltipPositioner();
-    makeMixedLotPanelsFocusable();
-    fireResizeSoon();
+    bindBaseNavResize(); bindFilterCollapse(); bindLegendCollapse();
+    syncTopDownToggle(); positionDropdowns(); bindTooltipPositioner();
+    makeMixedLotPanelsFocusable(); fireResizeSoon();
   }
-
   document.addEventListener('DOMContentLoaded', boot);
   window.addEventListener('load', boot);
   ['click', 'input', 'keyup', 'focusin', 'mousedown'].forEach(function (evt) {
@@ -574,13 +1425,9 @@
   });
   window.addEventListener('resize', function () { raf(positionDropdowns); raf(positionTooltipNearMouse); });
   window.addEventListener('scroll', function () { raf(positionDropdowns); }, true);
-  // Keep layout in sync with base.html sidebar without observing the whole DOM.
-  // A page-wide subtree observer was expensive on this 3D page because panels,
-  // tooltips and tables update frequently.
   if (window.MutationObserver) {
     new MutationObserver(function () { fireResizeSoon(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 })();
 </script>
-
 {% endblock %}

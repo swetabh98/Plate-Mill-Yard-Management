@@ -1,0 +1,769 @@
+/* static/index.css */
+/* ============================================================
+   INDEX / 2D MAP STYLES
+   Fully mapped to base.html design system variables for Dark Mode
+============================================================ */
+
+h1 {
+  text-align: center;
+  margin: 10px 0 16px;
+  color: var(--text-primary);
+  font-weight: 800;
+  letter-spacing: .2px;
+}
+
+/* Top Toolbar Styles */
+#top-toolbar {
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toolbar-group label {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.toolbar-group select {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--surface-border);
+  background: var(--page-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+
+.toolbar-group select:focus {
+  border-color: #f97316; /* Orange focus outline */
+}
+
+.toolbar-group button {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--surface-border);
+  background: var(--page-bg);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.toolbar-group button:hover {
+  background: rgba(128, 128, 128, 0.1);
+}
+
+#work-pane {
+  background: var(--page-bg);
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  overflow: auto;
+  /* Adjusted height to account for the new toolbar (approx 60px) */
+  height: calc(100vh - 34px - 36px - 72px);
+  padding: 0;
+}
+
+#yard-board-holder {
+  position: relative;
+  padding: 16px;
+  min-height: 100%;
+}
+
+.container { margin: 0; padding: 10px 14px 20px; }
+
+.yard-canvas {
+  position: relative;
+  width: 3600px; 
+  height: 2000px;
+  background: var(--surface);
+  border: 2px solid var(--surface-border);
+  overflow: visible;
+  transform-origin: top left;
+  border-radius: 8px;
+}
+
+/* Fixed colors for the blocks so they are always recognizable */
+.zone {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: bold;
+  border: 1px solid rgba(0,0,0,0.15);
+  text-align: center;
+  color: #000 !important;
+  user-select: none;
+  overflow: hidden;
+  padding: 2px;
+  line-height: 1.05;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  transition: all 0.2s ease;
+}
+
+.FG { background-color: #a5d6a7 }
+.WIP { background-color: #ffe082 }
+.TPIP { background-color: #f8bbd0 }
+.Coil { background-color: #d1c4e9 }
+.Scrap { background-color: #b0bec5 }
+.Wood { background-color: #bcaaa4 }
+.Office { background-color: #90caf9 }
+.Buffer { background-color: #c5cae9 }
+.Project { background-color: #ef9a9a }
+.Track { background-color: #9e9e9e; height: 6px; border: none; }
+
+.label {
+  font-size: 11px;
+  position: absolute;
+  color: var(--text-primary);
+  font-weight: 800;
+  user-select: none;
+  pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* CSS Tooltip */
+.zone .tooltip {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  margin-left: 8px;
+  min-width: 200px;
+  max-width: 320px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+  padding: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  scrollbar-width: thin;
+  opacity: 0;
+  transition: opacity .22s ease-out;
+  z-index: 2000;
+}
+.zone .tooltip::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  transform: translateY(-50%);
+  border: 6px solid transparent;
+  border-right-color: var(--surface-border);
+}
+.zone .tooltip::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  transform: translateY(-50%);
+  border: 5px solid transparent;
+  border-right-color: var(--surface);
+}
+.zone:hover .tooltip,
+.zone .tooltip:hover {
+  display: block;
+  opacity: 1;
+}
+
+.zone.highlight { outline: 3px dashed #3b82f6; outline-offset: 2px; cursor: pointer; z-index: 10; }
+.zone.not-allowed { opacity: .4; cursor: not-allowed; }
+
+/* Highlight Orange Class (For Loading Points) */
+.zone.highlight-orange {
+  outline: 4px solid #f97316 !important;
+  outline-offset: -2px !important;
+  background-color: rgba(249, 115, 22, 0.75) !important;
+  z-index: 15 !important;
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.8) !important;
+}
+
+/* Highlight Generic Type Class (For Bin Types) */
+.zone.highlight-type {
+  outline: 4px solid var(--hl-color) !important;
+  outline-offset: -2px !important;
+  background-color: var(--hl-bg) !important;
+  z-index: 15 !important;
+  box-shadow: 0 0 12px var(--hl-color) !important;
+}
+
+/* Modals */
+#binModal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.65);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  place-items: center;
+  padding: 20px;
+  box-sizing: border-box;
+}
+#binModal, #binModal * { box-sizing: border-box; }
+#binModal .modal-content {
+  background: var(--surface);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 1400px;
+  /* Height is capped against the viewport minus #binModal's own padding
+     (20px top + 20px bottom) so width/height + padding can never overflow
+     the visible viewport, at any zoom level. dvh is preferred where
+     supported (accounts for mobile browser chrome); vh is the fallback. */
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0;
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--surface-border);
+}
+#binModal .modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  padding-bottom: 12px;
+  z-index: 10;
+}
+#binModal h3 {
+  margin: 0;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-size: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#binModal button#binModalClose {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  font-size: 24px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+#binModal button#binModalClose:hover { opacity: 0.8; background: rgba(128,128,128,0.1); }
+
+#binModal table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+#binModal th, #binModal td { padding: 10px 12px; border-bottom: 1px solid var(--surface-border); text-align: left; font-size: 13px; color: var(--text-primary); }
+#binModal th {
+  color: var(--text-secondary);
+  background: var(--surface);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  box-shadow: 0 1px 0 var(--surface-border);
+}
+
+#binModal .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 16px;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  z-index: 10;
+  border-top: 1px solid var(--surface-border);
+  margin-top: 16px;
+}
+#binModal .selected { background: rgba(26,188,156,0.1); border: 1px solid rgba(26,188,156,0.3); border-radius: 10px; padding: 12px; margin: 12px 0; color: var(--text-primary); }
+#selMeta { color: var(--text-secondary) !important; margin-top: 4px; }
+
+#binModal .actions button {
+  background: #1abc9c;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 42px;
+}
+#binModal .actions button[disabled] { opacity: .45; cursor: not-allowed; }
+#binModal .actions #cancelMoveBtn { background: transparent; border: 1px solid var(--surface-border); color: var(--text-primary); }
+#binModal .actions #cancelMoveBtn:hover { background: rgba(128,128,128,0.05); }
+
+/* ============================================================
+   BIN INSPECTION MODAL CONTENT (Live vs FG Master)
+   Read-oriented: master summary, current physical stack (TOP -> BOTTOM),
+   and live material that should be in this bin. Additive to the existing
+   #binModal shell above -- reuses its header/actions/close behavior.
+============================================================ */
+#binMasterSummary { margin: 8px 0 4px; }
+.bin-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+  background: rgba(128,128,128,0.05);
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.bin-summary-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bin-summary-grid > div.wide { grid-column: 1 / -1; }
+.bin-summary-grid .lbl { font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--text-secondary); }
+.bin-summary-grid .val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.bin-summary-grid .val.ok { color: #22c55e; }
+.bin-summary-grid .val.warn { color: #ef4444; }
+.bin-summary-note {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(56,189,248,0.12);
+  border: 1px solid rgba(56,189,248,0.35);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.bin-section { margin-top: 16px; }
+.bin-section h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.stack-marker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  color: var(--text-secondary);
+  text-align: center;
+  padding: 2px 0;
+}
+
+/* .table-scroll is the ONLY horizontal-scroll owner for wide tables. The
+   modal itself never scrolls horizontally (overflow-x:hidden above). */
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+#binStackTable { min-width: 1150px; }
+#binExpectedTable { min-width: 850px; }
+
+/* Long text-bearing columns wrap instead of stretching the table further;
+   short numeric/id columns stay on one line for scannability. */
+#binStackTable td:nth-child(5),
+#binStackTable td:nth-child(11),
+#binStackTable td:nth-child(12),
+#binStackTable td:nth-child(13),
+#binExpectedTable td:nth-child(3),
+#binExpectedTable td:nth-child(6),
+#binExpectedTable td:nth-child(7) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 260px;
+}
+#binStackTable td:nth-child(4),
+#binStackTable td:nth-child(6),
+#binStackTable td:nth-child(7),
+#binStackTable td:nth-child(8),
+#binStackTable td:nth-child(9),
+#binStackTable td:nth-child(10),
+#binExpectedTable td:nth-child(2),
+#binExpectedTable td:nth-child(4) {
+  white-space: nowrap;
+}
+
+/* ---------- Responsive breakpoints for the inspection modal ---------- */
+@media (max-width: 1024px) {
+  #binModal { padding: 14px; }
+  #binModal .modal-content { max-width: 100%; }
+  .bin-summary-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  #binModal { padding: 8px; }
+  #binModal .modal-content {
+    width: 100%;
+    max-width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  #binModal h3 { font-size: 17px; }
+  .bin-summary-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  #binModal .actions button { flex: 1 1 auto; }
+}
+
+@media (max-width: 480px) {
+  #binModal { padding: 4px; }
+  #binModal .modal-content {
+    width: 100%;
+    max-width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    max-height: calc(100vh - 8px);
+    max-height: calc(100dvh - 8px);
+  }
+  #binModal h3 { font-size: 15px; }
+  .bin-summary-grid { grid-template-columns: 1fr; }
+  .bin-section h4 { font-size: 11px; }
+  #binModal th, #binModal td { font-size: 11px; padding: 7px 8px; }
+}
+
+/* Short-height / landscape-mobile screens: anchor the modal to the top of
+   the viewport instead of vertically centering it, so the header is never
+   pushed above the visible area. */
+@media (max-height: 600px) {
+  #binModal { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
+  #binModal .modal-content {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+}
+
+.fg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.fg-badge.ok { background: rgba(34,197,94,0.15); color: #22c55e; }
+.fg-badge.warn { background: rgba(239,68,68,0.15); color: #ef4444; }
+.fg-badge.unk { background: rgba(156,163,175,0.2); color: #9ca3af; }
+.fg-badge.na { background: transparent; color: var(--text-secondary); }
+
+#binExpectedTable tr.fg-row-candidate td:first-child { color: #f59e0b; font-weight: 700; }
+
+/* ============================================================
+   FG MASTER (Frozen Proposed EF/AC Customer-Bin Mapping) — OVERLAY ONLY
+   Reversible on top of the existing zone rendering. Never replaces
+   .FG / .WIP / highlight-orange / highlight-type / zone classes.
+============================================================ */
+#top-toolbar { flex-wrap: wrap; gap: 12px; }
+
+#fgMasterGroup select,
+#fgMasterGroup input {
+  outline: none;
+}
+#fgMasterGroup select:focus,
+#fgMasterGroup input:focus { border-color: #f97316; }
+#fgMasterGroup button {
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--surface-border);
+  background: var(--page-bg);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+#fgMasterGroup button:hover { background: rgba(128,128,128,0.1); }
+#fgMasterGroup button.active {
+  background: #1abc9c;
+  color: #fff;
+  border-color: #1abc9c;
+}
+
+#fgMasterLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+}
+#fgMasterLegend .fg-legend-title {
+  font-weight: 800;
+  letter-spacing: .3px;
+  color: var(--text-secondary);
+}
+#fgMasterLegend .fg-legend-item { display: flex; align-items: center; gap: 6px; }
+#fgMasterLegend .fg-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+/* Badge appended to a zone in master views -- additive, never replaces innerHTML */
+.zone .master-badge {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(0,0,0,0.55);
+  color: #fff !important;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* PERSISTENT dedicated/shared classification -- always visible regardless of
+   FG Master View mode (Live Yard included), and never cleared by the
+   Loading Point / Bin Type / Reset Master View reset handlers. Kept as
+   separate classes/selectors from the TEMPORARY mode overlays below so a
+   reset can safely wipe the temporary ones without touching these. */
+.zone.master-persistent-dedicated { outline: 3px solid #a855f7 !important; outline-offset: -2px; }
+.zone.master-persistent-shared    { outline: 2px solid #6366f1 !important; outline-offset: -2px; }
+.zone .master-persistent-badge {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  color: #fff !important;
+  pointer-events: none;
+  z-index: 6;
+}
+.zone .master-persistent-badge.dedicated { background: rgba(168,85,247,0.85); }
+.zone .master-persistent-badge.shared    { background: rgba(99,102,241,0.85); }
+
+/* Proposed Master mode overlays (TEMPORARY -- cleared by clearMasterOverlay()) */
+.zone.master-shared   { outline: 3px solid #6366f1 !important; outline-offset: -2px; }
+.zone.master-dedicated{ outline: 4px solid #a855f7 !important; outline-offset: -3px; box-shadow: 0 0 8px rgba(168,85,247,0.7); }
+.zone.master-working-cd {
+  outline: 3px dashed #38bdf8 !important;
+  outline-offset: -2px;
+  background-image: repeating-linear-gradient(45deg, rgba(56,189,248,0.25) 0 6px, rgba(56,189,248,0.05) 6px 12px) !important;
+}
+
+/* Variance / compliance colors */
+.zone.master-correct { outline: 4px solid #22c55e !important; outline-offset: -2px; box-shadow: 0 0 8px rgba(34,197,94,0.6); }
+.zone.master-mixed   { outline: 4px solid #f59e0b !important; outline-offset: -2px; box-shadow: 0 0 8px rgba(245,158,11,0.6); }
+.zone.master-wrong   { outline: 4px solid #ef4444 !important; outline-offset: -2px; box-shadow: 0 0 8px rgba(239,68,68,0.6); }
+.zone.master-empty   { outline: 3px solid #9ca3af !important; outline-offset: -2px; opacity: 0.85; }
+
+/* Customer view */
+.zone.master-customer-target { outline: 4px solid #ec4899 !important; outline-offset: -2px; box-shadow: 0 0 10px rgba(236,72,153,0.8); z-index: 12 !important; }
+.zone.master-customer-current { outline: 3px dashed #0ea5e9 !important; outline-offset: -3px; }
+.zone.master-dimmed { opacity: 0.25; }
+
+.layout-error {
+  margin: 12px auto;
+  max-width: 900px;
+  background: rgba(239,68,68,0.1);
+  border: 1px solid rgba(239,68,68,0.3);
+  color: #ef4444;
+  padding: 12px 16px;
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+  font-size: 14px;
+  font-weight: 600;
+}
+/* ============================================================
+   FG MASTER REPORT / WHATSAPP ACTIONS
+============================================================ */
+#fgMasterGroup .fg-report-btn {
+  background: #17365d;
+  color: #fff;
+  border-color: #17365d;
+}
+#fgMasterGroup .fg-whatsapp-btn {
+  background: #1f8f4e;
+  color: #fff;
+  border-color: #1f8f4e;
+}
+#fgMasterGroup .fg-report-btn:hover,
+#fgMasterGroup .fg-whatsapp-btn:hover { opacity: .88; }
+#fgMasterGroup .fg-report-btn:disabled,
+#fgMasterGroup .fg-whatsapp-btn:disabled { opacity: .5; cursor: wait; }
+.fg-report-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  max-width: 360px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: normal;
+}
+.fg-report-status.working { color: #d97706; background: rgba(245,158,11,.10); }
+.fg-report-status.ok { color: #16a34a; background: rgba(34,197,94,.10); }
+.fg-report-status.error { color: #dc2626; background: rgba(239,68,68,.10); }
+
+@media (max-width: 768px) {
+  #fgMasterGroup { width: 100%; margin-left: 0 !important; padding-left: 0 !important; border-left: 0 !important; }
+  #fgMasterGroup .fg-report-btn,
+  #fgMasterGroup .fg-whatsapp-btn { flex: 1 1 180px; }
+  .fg-report-status { flex: 1 1 100%; max-width: 100%; }
+}
+
+/* ============================================================
+   YARD ZONE MASTER (Phase 1, read-only) -- ADDITIVE OVERLAY ONLY
+   WIP / FINISHING (amber) -> SEGREGATION (blue) -> DISPATCH (green)
+   Uses yz-* classes + a .yz-badge child. Never replaces .FG / .WIP /
+   highlight-orange / highlight-type / master-* styling; removing the
+   classes (Reset Yard Zone View) restores the original yard exactly.
+============================================================ */
+.yz-group {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-left: 12px; padding-left: 12px;
+  border-left: 1px solid var(--surface-border);
+  min-width: 0;
+}
+.yz-standalone-bar { display: flex; flex-wrap: wrap; margin-bottom: 12px; }
+.yz-label { font-size: 12px; font-weight: 700; color: var(--text-primary); white-space: nowrap; }
+.yz-select {
+  padding: 8px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--surface-border); background: var(--page-bg); color: var(--text-primary);
+  max-width: 100%; outline: none;
+}
+.yz-select:focus { border-color: #16a34a; }
+.yz-select:disabled { opacity: .6; cursor: wait; }
+.yz-btn {
+  padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--surface-border); background: var(--page-bg); color: var(--text-primary);
+  transition: background .2s ease;
+}
+.yz-btn:hover { background: rgba(128,128,128,.1); }
+.yz-status { font-size: 11px; font-weight: 700; color: var(--text-secondary); max-width: 100%; white-space: normal; }
+.yz-status.error { color: #dc2626; }
+
+#yardZoneLegend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  background: var(--surface); border: 1px solid var(--surface-border); border-radius: 10px;
+  padding: 8px 14px; margin-bottom: 12px; font-size: 12px; color: var(--text-primary);
+  box-shadow: 0 2px 6px rgba(0,0,0,.06);
+}
+#yardZoneLegend .yz-legend-title { font-weight: 800; letter-spacing: .4px; color: var(--text-secondary); }
+#yardZoneLegend .yz-legend-item { display: flex; align-items: center; gap: 6px; }
+#yardZoneLegend .yz-legend-note { font-weight: 700; color: var(--text-secondary); }
+#yardZoneLegend .yz-swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; box-sizing: border-box; }
+.yz-sw-wip       { background: rgba(245,158,11,.55); border: 2px solid #d97706; }
+.yz-sw-seg       { background: rgba(59,130,246,.45); border: 2px solid #2563eb; }
+.yz-sw-disp      { background: rgba(34,197,94,.45);  border: 2px solid #16a34a; }
+.yz-sw-anchor    { background: #15803d; border: 2px solid #052e16; }
+.yz-sw-protected { background: transparent; border: 2px dashed #7c3aed; }
+.yz-sw-coil      { background: rgba(168,85,247,.35); border: 2px solid #9333ea; }
+
+/* light transparent overlay + outline; the physical FG/WIP background stays visible */
+.zone.yz-wip::after, .zone.yz-seg::after, .zone.yz-disp::after, .zone.yz-coil::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+}
+.zone.yz-wip::after  { background: rgba(245,158,11,.30); }
+.zone.yz-seg::after  { background: rgba(59,130,246,.28); }
+.zone.yz-disp::after { background: rgba(34,197,94,.30); }
+.zone.yz-coil::after { background: rgba(168,85,247,.25); }
+
+body.yz-active .zone.yz-wip  { outline: 2px solid #d97706 !important; outline-offset: -2px; }
+body.yz-active .zone.yz-seg  { outline: 2px solid #2563eb !important; outline-offset: -2px; }
+body.yz-active .zone.yz-disp { outline: 2px solid #16a34a !important; outline-offset: -2px; }
+body.yz-active .zone.yz-coil { outline: 2px solid #9333ea !important; outline-offset: -2px; }
+/* protected / special process: physical identity preserved, dashed inner border */
+body.yz-active .zone.yz-protected { box-shadow: inset 0 0 0 2px #7c3aed !important; }
+/* focus views (WIP / Segregation / Dispatch / LPx): stronger emphasis */
+body.yz-active .zone.yz-focus { z-index: 11; }
+body.yz-active .zone.yz-focus.yz-wip  { box-shadow: 0 0 8px rgba(217,119,6,.75); }
+body.yz-active .zone.yz-focus.yz-seg  { box-shadow: 0 0 8px rgba(37,99,235,.75); }
+body.yz-active .zone.yz-focus.yz-disp { box-shadow: 0 0 8px rgba(22,163,74,.80); }
+body.yz-active .zone.yz-focus.yz-protected { box-shadow: inset 0 0 0 2px #7c3aed, 0 0 8px rgba(124,58,237,.6); }
+/* active LP anchor: stronger green */
+body.yz-active .zone.yz-anchor { outline: 4px solid #15803d !important; outline-offset: -3px; z-index: 12; }
+body.yz-active .zone.yz-anchor::after { background: rgba(21,128,61,.50); }
+.zone.yz-dim { opacity: .25; }
+.label.yz-retired-lp { opacity: .35; }
+
+/* Legacy FG Master overlay is visually subordinated while a zone view is active
+   (never deleted; restored automatically when the view returns to Live Yard). */
+body.yz-active .zone.master-persistent-dedicated,
+body.yz-active .zone.master-persistent-shared,
+body.yz-active .zone.master-shared,
+body.yz-active .zone.master-dedicated,
+body.yz-active .zone.master-working-cd,
+body.yz-active .zone.master-correct,
+body.yz-active .zone.master-mixed,
+body.yz-active .zone.master-wrong,
+body.yz-active .zone.master-empty,
+body.yz-active .zone.master-customer-target,
+body.yz-active .zone.master-customer-current { outline: none !important; box-shadow: none !important; }
+body.yz-active .zone.master-dimmed { opacity: 1; }
+body.yz-active .zone .master-persistent-badge,
+body.yz-active .zone .master-badge { display: none; }
+/* re-assert the zone outlines over the suppressed legacy ones (same specificity, later wins) */
+body.yz-active .zone.yz-wip  { outline: 2px solid #d97706 !important; }
+body.yz-active .zone.yz-seg  { outline: 2px solid #2563eb !important; }
+body.yz-active .zone.yz-disp { outline: 2px solid #16a34a !important; }
+body.yz-active .zone.yz-coil { outline: 2px solid #9333ea !important; }
+body.yz-active .zone.yz-anchor { outline: 4px solid #15803d !important; }
+
+/* small persistent zone badge (W / S / D / C / LPx) -- top-left so it never
+   collides with the FG Master badge (bottom-right) and stays readable on small bins */
+.zone .yz-badge {
+  position: absolute; top: 1px; left: 1px; z-index: 6;
+  font-size: 8px; font-weight: 800; line-height: 1; padding: 1px 3px; border-radius: 3px;
+  background: rgba(15,23,42,.72); color: #fff !important; pointer-events: none; white-space: nowrap;
+}
+.zone .yz-badge.anchor { background: #15803d; font-size: 8.5px; }
+
+/* Yard Zone section inside the bin inspection modal */
+.yz-modal-section { margin-bottom: 12px; }
+.yz-modal-title {
+  font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+  color: var(--text-secondary); margin: 0 0 6px;
+}
+
+@media (max-width: 768px) {
+  .yz-group { width: 100%; margin-left: 0; padding-left: 0; border-left: 0; }
+  .yz-select { flex: 1 1 160px; }
+  .yz-btn { flex: 1 1 160px; }
+  .yz-status { flex: 1 1 100%; }
+}

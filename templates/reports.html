@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Reports | Jindal Yard{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="/static/reports.css?v=reports-1">
+{% endblock %}
+
+{% block content %}
+<section class="reports-page" data-aos="fade-up">
+  <div class="reports-hero bento-card">
+    <div class="reports-hero__content">
+      <div class="reports-eyebrow">
+        <i data-lucide="file-spreadsheet"></i>
+        Reports
+      </div>
+      <h1 class="reports-title text-gradient">Yard Reports</h1>
+      <p class="reports-subtitle">
+        Generate the current Aging Stock report from alerts.py and Dispatchable Stock report from alerts1.py.
+        Each report is previewed below in a sheet-style table and can also be downloaded as Excel.
+      </p>
+    </div>
+    <div class="reports-hero__meta">
+      <span class="reports-pill"><i data-lucide="clock-3"></i> Current data</span>
+      <span class="reports-pill"><i data-lucide="table-2"></i> Excel-style preview</span>
+    </div>
+  </div>
+
+  <div class="reports-grid">
+    <article class="report-card bento-card" data-report-card="aging">
+      <div class="report-card__top">
+        <div class="report-card__icon report-card__icon--aging">
+          <i data-lucide="timer-reset"></i>
+        </div>
+        <div>
+          <h2>Aging Stock</h2>
+          <p>Generated from alerts.py</p>
+        </div>
+      </div>
+
+      <div class="report-rules">
+        <span>FG: Yellow &gt; 15d, Red &gt; 20d</span>
+        <span>WIP: Yellow &gt; 3d, Red &gt; 7d, Black &gt; 30d</span>
+      </div>
+
+      <div class="report-card__actions">
+        <button class="report-btn report-btn--primary" type="button" data-generate-report="aging">
+          <i data-lucide="play"></i>
+          Generate
+        </button>
+        <a class="report-btn report-btn--ghost is-disabled" data-download-report="aging" href="#" aria-disabled="true">
+          <i data-lucide="download"></i>
+          Download Excel
+        </a>
+      </div>
+    </article>
+
+    <article class="report-card bento-card" data-report-card="dispatchable">
+      <div class="report-card__top">
+        <div class="report-card__icon report-card__icon--dispatchable">
+          <i data-lucide="truck"></i>
+        </div>
+        <div>
+          <h2>Dispatchable Report</h2>
+          <p>Generated from alerts1.py</p>
+        </div>
+      </div>
+
+      <div class="report-rules">
+        <span>Includes: Finished Status, TPI completed</span>
+        <span>Calculates dispatchable quantity from Bal2Bill and piece weight</span>
+      </div>
+
+      <div class="report-card__actions">
+        <button class="report-btn report-btn--primary" type="button" data-generate-report="dispatchable">
+          <i data-lucide="play"></i>
+          Generate
+        </button>
+        <a class="report-btn report-btn--ghost is-disabled" data-download-report="dispatchable" href="#" aria-disabled="true">
+          <i data-lucide="download"></i>
+          Download Excel
+        </a>
+      </div>
+    </article>
+  </div>
+
+  <section class="report-preview bento-card" id="reportPreview" aria-live="polite">
+    <div class="report-preview__empty" id="reportEmptyState">
+      <div class="report-preview__empty-icon">
+        <i data-lucide="sheet"></i>
+      </div>
+      <h2>No report generated yet</h2>
+      <p>Choose a report above and click Generate. The latest report will appear here in Excel-style sheet tabs.</p>
+    </div>
+
+    <div class="report-preview__content" id="reportContent" hidden>
+      <div class="report-preview__header">
+        <div>
+          <div class="reports-eyebrow" id="reportSourceLabel">
+            <i data-lucide="file-code-2"></i>
+            Report source
+          </div>
+          <h2 id="reportTitle">Report</h2>
+          <p id="reportGeneratedAt">Generated now</p>
+        </div>
+        <div class="report-preview__header-actions">
+          <button class="report-btn report-btn--ghost" type="button" id="refreshCurrentReport">
+            <i data-lucide="refresh-cw"></i>
+            Refresh
+          </button>
+          <a class="report-btn report-btn--primary" id="previewDownloadLink" href="#">
+            <i data-lucide="download"></i>
+            Download Excel
+          </a>
+        </div>
+      </div>
+
+      <div class="report-summary-cards" id="reportSummaryCards"></div>
+
+      <div class="sheet-tabs" id="sheetTabs" role="tablist" aria-label="Report sheets"></div>
+
+      <div class="sheet-panel">
+        <div class="sheet-toolbar">
+          <div>
+            <h3 id="activeSheetTitle">Sheet</h3>
+            <p id="activeSheetMeta">0 rows</p>
+          </div>
+          <label class="sheet-search">
+            <i data-lucide="search"></i>
+            <input id="sheetSearchInput" type="search" placeholder="Search this sheet...">
+          </label>
+        </div>
+        <div class="sheet-table-wrap" id="sheetTableWrap"></div>
+      </div>
+    </div>
+  </section>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="/static/reports.js?v=reports-1" defer></script>
+{% endblock %}

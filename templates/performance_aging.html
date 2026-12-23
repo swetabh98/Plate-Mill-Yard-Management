@@ -1,0 +1,117 @@
+{# templates/performance_aging.html #}
+{% extends "base.html" %}
+
+{% block title %}Performance & Aging • Jindal Yard{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='performance_aging.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="performance-aging-page" data-page="performance-aging">
+  <header class="pa-page-head">
+    <div>
+      <p class="pa-eyebrow">Yard Health</p>
+      <h1>Performance &amp; Aging <span>(yard work speed and material age)</span></h1>
+      <p>Simple view to check old material, slow movement, dispatch quantity, quality issues, and truck turnaround status.</p>
+    </div>
+    <div class="pa-target-card">
+      <span>Simple Targets</span>
+      <strong>WIP (Work In Process) ≤ 5 days · FG (Finished Goods) ≤ 7 days · Vehicle TAT ≤ 120 minutes</strong>
+    </div>
+  </header>
+
+  <div class="pa-loading" id="paLoading">Loading Performance &amp; Aging data…</div>
+  <div class="pa-refresh-note" id="paRefreshNote">Auto refresh: every 60 seconds.</div>
+
+  <section class="pa-kpi-grid" id="paExecutive"></section>
+
+  <section class="pa-grid pa-grid-two">
+    <article class="pa-panel">
+      <div class="pa-panel-head compact">
+        <div>
+          <h2>WIP Aging <span>(Work In Process material age)</span></h2>
+          <p>Shows material still under process and whether it is older than the 5 day target.</p>
+        </div>
+      </div>
+      <div class="pa-mini-kpis" id="paWipAging"></div>
+    </article>
+
+    <article class="pa-panel">
+      <div class="pa-panel-head compact">
+        <div>
+          <h2>FG Aging <span>(Finished Goods material age)</span></h2>
+          <p>Shows ready material and whether it is lying for more than the 7 day target.</p>
+        </div>
+      </div>
+      <div class="pa-mini-kpis" id="paFgAging"></div>
+    </article>
+  </section>
+
+  <section class="pa-grid pa-grid-two">
+    <article class="pa-panel">
+      <div class="pa-panel-head">
+        <div>
+          <h2>Aging Heat Map <span>(which yard bin has old material)</span></h2>
+          <p>Bin-wise aging risk. Red or purple bins need faster action.</p>
+        </div>
+      </div>
+      <div class="pa-table-wrap">
+        <table class="pa-table" id="paHeatmapTable">
+          <thead>
+            <tr>
+              <th>Bin<br><small>(Yard location)</small></th>
+              <th>Items</th>
+              <th>Weight<br><small>(Tons)</small></th>
+              <th>Average Age<br><small>(Days)</small></th>
+              <th>Oldest Age<br><small>(Days)</small></th>
+              <th>Risk</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="pa-panel">
+      <div class="pa-panel-head compact">
+        <div>
+          <h2>Vehicle TAT <span>(Truck Turnaround Time)</span></h2>
+          <p>Time from truck gate-in to gate-out. Target is 120 minutes.</p>
+        </div>
+      </div>
+      <div class="pa-mini-kpis" id="paVehicleTat"></div>
+      <div class="pa-note" id="paVehicleNote"></div>
+    </article>
+  </section>
+
+  <section class="pa-grid pa-grid-two">
+    <article class="pa-panel">
+      <div class="pa-panel-head compact">
+        <div>
+          <h2>FTR Dashboard <span>(First Time Right quality check)</span></h2>
+          <p>Shows how much material looks clear in the first attempt and how much may need rework or rejection review.</p>
+        </div>
+      </div>
+      <div class="pa-mini-kpis" id="paFtrKpis"></div>
+      <div class="pa-chart-list" id="paFtrLists"></div>
+    </article>
+
+    <article class="pa-panel">
+      <div class="pa-panel-head compact">
+        <div>
+          <h2>Planning Efficiency <span>(today added vs dispatched material)</span></h2>
+          <p>Compares today’s added material and today’s dispatch from movement entries.</p>
+        </div>
+      </div>
+      <div class="pa-mini-kpis" id="paEfficiency"></div>
+    </article>
+  </section>
+
+  <section class="pa-debug" id="paDebug" hidden></section>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{{ url_for('static', filename='performance_aging.js') }}" defer></script>
+{% endblock %}

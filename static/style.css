@@ -703,7 +703,9 @@ nav {
   gap: 4px;
   padding: 16px 10px;
   overflow: hidden;
-  transition: width .35s var(--ease-spring), padding .35s var(--ease-out), background .35s var(--ease-out);
+  will-change: width;
+  transform: translateZ(0);
+  transition: width .3s var(--ease-out), padding .3s var(--ease-out), background .35s var(--ease-out);
 }
 
 /* Industrial Neo — hard border, no blur */
@@ -910,28 +912,51 @@ nav .nav-logout button:active { transform: translateX(2px) scale(.97); }
 .magnetic { will-change: transform; }
 
 #navToggle {
-  position: absolute;
-  top: 14px; right: 10px;
-  width: 32px; height: 32px;
-  border-radius: 10px;
-  border: 1px solid rgba(255,255,255,.12);
-  background: rgba(255,255,255,.10);
-  color: #fff;
+  position: fixed;
+  top: 24px;
+  left: calc(var(--nav-w) - 14px);
+  transform: none;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
-  font-size: 15px;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 10;
-  transition: background .22s, border-color .22s;
+  z-index: 9001;
+  will-change: left;
+  transition: left .35s var(--ease-out), background .22s, border-color .22s, box-shadow .22s;
 }
 
-#navToggle:hover { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.22); }
+#navToggle:hover { 
+  background: var(--surface); 
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 3px var(--brand-glow), var(--shadow-card);
+}
+
+#navToggle svg {
+  width: 16px; height: 16px;
+  transition: transform .35s var(--ease-out);
+}
+
+/* Expanded: arrow points LEFT (chevron-left = collapse) */
+body:not(.nav-collapsed) #navToggle svg {
+  transform: rotate(0deg);
+}
+
+/* Collapsed: arrow points RIGHT (chevron-left rotated 180deg = points right = expand) */
+body.nav-collapsed #navToggle svg {
+  transform: rotate(180deg);
+}
 
 /* ============================================================
    COLLAPSED STATE
 ============================================================ */
 body.nav-collapsed { --nav-w: 70px; }
+body.nav-collapsed #navToggle { left: calc(70px - 14px); }
 body.nav-collapsed nav { padding: 16px 8px; }
 body.nav-collapsed .nav-label,
 body.nav-collapsed .nav-brand-text,
@@ -1050,7 +1075,8 @@ main.wrap {
   margin-left: var(--nav-w);
   min-height: 100vh;
   padding: 28px 28px calc(28px + 52px); /* bottom padding accounts for bottom marquee bar */
-  transition: margin-left .35s var(--ease-spring);
+  will-change: margin-left;
+  transition: margin-left .3s var(--ease-out);
 }
 
 /* ============================================================
@@ -1624,7 +1650,7 @@ nav#mainNav {
     justify-content: flex-start;
   }
 
-  nav#mainNav #navToggle {
+  #navToggle {
     display: none !important;
   }
 
@@ -1687,5 +1713,134 @@ nav#mainNav {
 
   #made-by-marquee {
     left: 0 !important;
+  }
+}
+
+/* ============================================================
+   GLOBAL PAGE LOADER & SYNC PILL
+============================================================ */
+
+/* Global Loader Overlay */
+#global-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  transition: opacity 0.4s var(--ease-out), visibility 0.4s;
+}
+
+#global-loader.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Multi-colored Spinning Circle (Indian Flag Colors) */
+.page-spinner {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 6px solid transparent;
+  border-top: 6px solid #FF9933;    /* Orange/Saffron */
+  border-right: 6px solid #FFFFFF;  /* White */
+  border-bottom: 6px solid #138808; /* Green */
+  border-left: 6px solid #000080;   /* Blue */
+  animation: spinLoader 1.2s linear infinite;
+}
+
+.loader-text {
+  font-size: 15px;
+  font-weight: 700;
+  color: #FFFFFF;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+
+@keyframes spinLoader {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Sync Indicator Pill */
+#sync-pill {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(239, 68, 68, 0.95); /* Syncing Red */
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 0.4s var(--ease-out), opacity 0.5s var(--ease-out);
+  pointer-events: none;
+}
+
+#sync-pill.synced {
+  background: rgba(16, 185, 129, 0.95); /* Synced Green */
+}
+
+/* Sync Dot pulsing animation */
+#sync-pill .sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: pulseSync 1.5s infinite;
+}
+
+#sync-pill.synced .sync-dot {
+  animation: none;
+}
+
+@keyframes pulseSync {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+/* Responsive adjust for Loader & Pill */
+@media (max-width: 767px) {
+  #sync-pill {
+    top: 12px;
+    padding: 4px 12px;
+    font-size: 11px;
+    gap: 6px;
+  }
+  #sync-pill .sync-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .page-spinner {
+    width: 48px;
+    height: 48px;
+    border-width: 5px;
+  }
+}
+@media (min-width: 1536px) {
+  #sync-pill {
+    top: 24px;
+    padding: 8px 18px;
+    font-size: 14px;
+  }
+  .page-spinner {
+    width: 72px;
+    height: 72px;
+    border-width: 8px;
   }
 }

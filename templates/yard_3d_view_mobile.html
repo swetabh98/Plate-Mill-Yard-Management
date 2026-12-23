@@ -1,0 +1,483 @@
+<!-- templates/yard_3d_view_mobile.html -->
+{% extends "base.html" %}
+
+{% block extra_head %}
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
+<link rel="stylesheet" href="/static/yard_3d_view.mobile.css">
+<link rel="stylesheet" href="/static/yard_3d_crane_demo.css">
+<link rel="stylesheet" href="/static/yard_crane_executive.css">
+<script defer src="/static/yard_3d_overlay_layout.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js",
+    "three/examples/jsm/controls/OrbitControls": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/controls/OrbitControls.js",
+    "three/examples/jsm/renderers/CSS2DRenderer": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/renderers/CSS2DRenderer.js"
+  }
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div id="canvas-container"></div>
+<div id="tooltip" role="tooltip" aria-hidden="true"></div>
+
+<!-- ─── FILTERS BAR ─────────────────────────────────────────── -->
+<div id="filters" class="compact-panel">
+  <div class="filters-head">
+    <div class="filters-title">Mobile Filters</div>
+    <div style="display:flex; gap: 8px;">
+      <a href="?desktop=1" class="modern-btn secondary mini" style="text-decoration:none; height:26px; line-height:26px;">Desktop View</a>
+      <button id="filtersToggle" class="modern-icon-btn" type="button" title="Collapse / Expand Filters">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M18 15l-6-6-6 6"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="filtersBody">
+    <div class="filters-row row-primary">
+      <div class="search-inline">
+        <input id="searchIds" placeholder="Search IDs" class="modern-input" />
+      </div>
+      <div class="search-wrap">
+        <button id="searchBtn" class="modern-btn primary">Find</button>
+        <button id="applyBtn" class="modern-btn primary-alt">Apply</button>
+        <button id="resetBtn" class="modern-btn danger">Reset</button>
+      </div>
+
+      <label class="filter-lbl customer-filter-lbl">
+        <span>Customer</span>
+        <select id="customerFilter" multiple size="1" class="modern-input native-hidden-select" aria-hidden="true" tabindex="-1">
+          <option value="all" selected>All</option>
+        </select>
+        <div id="customerFilterCombo" class="filter-combo" data-filter-combo="customer">
+          <button id="customerFilterBtn" type="button" class="modern-input combo-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <span id="customerFilterBtnText">All Customers</span>
+            <span class="chevron">▼</span>
+          </button>
+          <div id="customerFilterDropdown" class="filter-combo-dropdown" role="listbox">
+            <input id="customerFilterSearch" class="modern-input combo-search" type="text" placeholder="Type customer..." autocomplete="off" />
+            <div id="customerFilterOptions" class="combo-options"></div>
+          </div>
+        </div>
+      </label>
+      
+      <div class="toggle-group" style="width: 100%; display: flex;">
+        <label class="modern-toggle">
+          <input type="checkbox" id="showLabels" />
+          <span>Labels</span>
+        </label>
+        <label class="modern-toggle">
+          <input type="checkbox" id="showShed" />
+          <span>Shed</span>
+        </label>
+        <label class="modern-toggle">
+          <input type="checkbox" id="topDownToggle" />
+          <span>Top-Down</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="filters-row row-secondary">
+      <div class="tools-group">
+        <button id="mixedLotBtn" class="modern-btn warning" type="button">Mixed Lot</button>
+        <button id="bayFocusBtn" class="modern-btn secondary" type="button">Focus Bay</button>
+
+        <div id="binFocusTool" class="bin-focus-tool">
+          <input id="binFocusSearch" class="modern-input bin-focus-search native-hidden-select" type="text" autocomplete="off" aria-hidden="true" tabindex="-1" />
+          <select id="binFocusSelect" class="modern-input bin-focus-select native-hidden-select" aria-hidden="true" tabindex="-1">
+            <option value="">Select Bin</option>
+          </select>
+          <div id="binFocusCombo" class="filter-combo bin-filter-combo">
+            <button id="binFocusBtn" type="button" class="modern-input combo-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span id="binFocusBtnText">Select Bin</span>
+              <span class="chevron">▼</span>
+            </button>
+            <div id="binFocusDropdown" class="filter-combo-dropdown" role="listbox">
+              <input id="binFocusDropdownSearch" class="modern-input combo-search" type="text" placeholder="Type bin..." autocomplete="off" />
+              <div id="binFocusOptions" class="combo-options"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="materialStatusDropdownWrap" class="dropdown-wrap">
+          <button id="materialStatusBtn" class="modern-btn secondary" type="button">
+            <span>Mat. Status</span>
+            <span id="materialStatusBtnBadge" class="badge"></span>
+            <span class="chevron">▼</span>
+          </button>
+          <div id="materialStatusDropdown" class="modern-dropdown">
+            <div class="dropdown-header">
+              <span>Material Status</span>
+              <button id="materialStatusClearBtn" type="button" class="clear-btn modern-btn danger mini">Clear</button>
+            </div>
+            <div id="materialStatusOptionsList" class="dropdown-scroll-body"></div>
+          </div>
+        </div>
+        <input type="checkbox" id="materialStatusToggle" style="display:none;" />
+      </div>
+
+      <div class="focus-chip-container">
+        <span id="bayFocusActiveChip" class="focus-chip" style="display:none;">
+          Bay: <strong id="bayFocusActiveLabel"></strong>
+          <button id="bayFocusCloseBtn" type="button" class="close-chip-btn">✕</button>
+        </span>
+        <span id="binFocusActiveChip" class="focus-chip bin-focus-chip" style="display:none;">
+          Bin: <strong id="binFocusActiveLabel"></strong>
+          <button id="binFocusCloseBtn" type="button" class="close-chip-btn">✕</button>
+        </span>
+      </div>
+
+      <!-- Hidden filters required for JS logic -->
+      <label style="display:none;" aria-hidden="true">
+        <select id="topStackFilter" multiple size="1"><option value="all">All</option></select>
+        <select id="fiRelFilter" multiple size="1"><option value="all">All</option></select>
+        <select id="sbuRelFilter" multiple size="1"><option value="all">All</option></select>
+        <select id="customerCityFilter" multiple size="1"><option value="all">All</option></select>
+        <select id="dateFilter" multiple size="1"><option value="all">All</option></select>
+      </label>
+      <div id="customRange" style="display:none;" aria-hidden="true">
+        <input type="date" id="startDate"><input type="date" id="endDate">
+      </div>
+    </div>
+    <div id="bayFocusPanel" class="focus-panel" style="display:none;">
+      <div class="focus-panel-controls">
+        <label style="font-size:12px;font-weight:600;color:var(--text-secondary);">Select Bay:</label>
+        <select id="bayFocusSelect" class="modern-input"></select>
+        <button id="bayFocusApplyBtn" type="button" class="modern-btn success">Apply</button>
+        <button id="bayFocusCancelBtn" type="button" class="modern-btn secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="color-legend-box" class="right-panel floating-box" style="display: none;">
+  <div class="panel-hdr">
+    <span>Color Legend</span>
+    <button id="colorLegendClose" class="modern-icon-btn" type="button" title="Close">✕</button>
+  </div>
+  <div class="panel-scroll-body" id="colorLegendBody">
+    <div class="cl-muted">Loading…</div>
+  </div>
+</div>
+
+<div id="tools-card" class="compact-panel bottom-panel">
+  <div id="legendToggle" class="legend-toggle" role="button" tabindex="0" aria-label="Toggle Legends">
+    <span>Legends</span>
+    <small id="legendToggleHint">▲</small>
+  </div>
+  <div class="legend-content">
+    <div class="filters-row">
+      <label class="modern-toggle">
+        <input type="checkbox" id="statusColorsToggle" checked>
+        <span>Status Colors</span>
+      </label>
+    </div>
+    <div id="legendRow" class="legend-row"></div>
+  </div>
+</div>
+
+<div id="search-details" class="right-panel full-height-panel" aria-live="polite">
+  <div class="panel-hdr">
+    <span>Details</span>
+    <div class="panel-actions">
+      <span class="muted" id="detailsCount"></span>
+      <button id="detailsCloseBtn" class="modern-btn secondary" type="button">Close</button>
+    </div>
+  </div>
+  <div id="search-details-body" class="panel-scroll-body"></div>
+</div>
+
+<div id="search-mini-details" class="right-panel floating-box" aria-live="polite">
+  <div class="panel-hdr">
+    <span id="miniTitle">Plate/Coil</span>
+    <button id="miniCloseBtn" class="modern-icon-btn" type="button" title="Close">✕</button>
+  </div>
+  <div class="panel-scroll-body" id="search-mini-body"></div>
+</div>
+
+<div id="mixed-lot-panel" class="right-panel full-height-panel" aria-live="polite">
+  <div class="panel-hdr">
+    <span>Mixed Lot</span>
+    <div class="panel-actions">
+      <span class="muted" id="mixedLotCount"></span>
+      <button id="mixedLotCloseBtn" class="modern-btn secondary" type="button">Close</button>
+    </div>
+  </div>
+  <div id="mixed-lot-body" class="panel-scroll-body"></div>
+</div>
+
+<div id="ui-overlay" aria-hidden="false">
+  <div class="ui-card">
+    <canvas id="navcube" width="60" height="60"></canvas>
+  </div>
+</div>
+
+<!-- Crane Manager: visual settings only; admin changes saved centrally, no inventory writes. -->
+<section id="ef-crane-demo-panel" aria-label="3D yard crane simulation" data-state="ready">
+  <div class="ef-crane-header">
+    <div class="ef-crane-heading">
+      <div class="ef-crane-symbol" aria-hidden="true">⚙</div>
+      <div>
+        <span class="ef-crane-title">Yard Crane Simulation</span>
+        <span class="ef-crane-subtitle" id="efCraneSubtitle">EF · 5 upper EOT + 2 lower semi-gantry</span>
+      </div>
+    </div>
+    <button id="efCraneCollapse" type="button" aria-controls="efCraneBody" aria-expanded="true">Collapse</button>
+  </div>
+  <div class="ef-crane-body" id="efCraneBody">
+    <div class="ef-crane-notice">SIMULATION ONLY · No live crane commands or material transactions. Only visual crane configuration is stored centrally. Model clearances are illustrative, not plant-certified.</div>
+    <div class="yard-crane-panel-grid">
+      <label class="ef-crane-select-label" for="efCraneBay">Bay
+        <select id="efCraneBay" class="ef-crane-select" aria-label="Choose bay for crane simulation"></select>
+      </label>
+      <label class="ef-crane-select-label" for="efCraneSelect">Crane
+        <select id="efCraneSelect" class="ef-crane-select" aria-label="Choose crane to animate"></select>
+      </label>
+    </div>
+    <div class="ef-crane-state-row">
+      <span id="efCraneState" class="ef-crane-state">Loading</span>
+      <span class="ef-crane-step" id="efCraneStep">0 / 6</span>
+    </div>
+    <div class="ef-crane-message" id="efCraneMessage" aria-live="polite">Preparing 3D cranes...</div>
+    <div class="ef-crane-track" role="progressbar" aria-label="Crane simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="efCraneProgress" class="ef-crane-track-inner"></div>
+    </div>
+    <div class="ef-crane-metadata">
+      <div class="ef-crane-meta-plate"><span class="ef-crane-meta-label">Plate / Batch ID</span><strong class="ef-crane-meta-value" id="efCranePlate">-</strong></div>
+      <div><span class="ef-crane-meta-label">Pickup Bin</span><strong class="ef-crane-meta-value" id="efCraneSource">-</strong></div>
+      <div><span class="ef-crane-meta-label">Placement Bin</span><strong class="ef-crane-meta-value" id="efCraneDestination">-</strong></div>
+    </div>
+    <div class="ef-crane-controls">
+      <button type="button" id="efCraneRun" disabled>▶ Run Selected Crane</button>
+      <button type="button" id="efCraneRunAll" disabled>▶ Run All (Coordinated)</button>
+      <button type="button" id="efCraneRunYard" disabled>▶ Run Entire Yard (All Configured Cranes)</button>
+      <button type="button" id="efCraneStop" disabled>■ Stop All</button>
+      <button type="button" id="efCraneReset">↺ Reset All</button>
+    </div>
+    <div class="ef-crane-preferences">
+      <label for="efCraneFollow"><input type="checkbox" id="efCraneFollow" checked> Follow Crane</label>
+      <button type="button" id="efCraneVisibility" aria-pressed="true">Hide Cranes</button>
+      <button type="button" id="efCraneConfigure" hidden aria-haspopup="dialog" aria-controls="yard-crane-manager">⚙ Configure Cranes</button>
+      <button type="button" id="efCraneExecutive" disabled title="Open plant-wide executive monitoring presentation">◈ Executive View · Yard Command Centre</button>
+    </div>
+    <div class="ef-crane-units-title" id="efCraneUnitsTitle">Crane status</div>
+    <div id="efCraneStatusList" class="ef-crane-unit-list" aria-label="Crane statuses"></div>
+    <div id="efCraneSafetySummary" class="ef-crane-safety-summary"></div>
+    <div class="ef-crane-footer">Individual cycle: <b>20 s</b> plus placement preview. Coordinated mode separates lower and upper operations. <span id="efCraneCountdown">20s</span>. Original plate positions are restored.</div>
+  </div>
+</section>
+
+<div id="yard-crane-manager" class="yard-crane-manager" hidden role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+  <div class="yard-crane-backdrop" data-cm-close="1"></div>
+  <div class="yard-crane-dialog" role="document">
+    <header class="yard-crane-dialog-header">
+      <div>
+        <h2 id="cmTitle">Crane Configuration Manager</h2>
+        <p>Configure EOT and semi-gantry cranes by bay. Changes affect the 3D illustration only.</p>
+      </div>
+      <button type="button" id="cmClose" class="yard-crane-icon-button" aria-label="Close crane manager">✕</button>
+    </header>
+    <div class="yard-crane-dialog-scroll">
+      <div class="yard-crane-notice">These are <strong>centrally saved visual settings (admin-only edits)</strong> (not actual crane limits). Unknown rail geometry must be checked by site engineering. A shared runway uses protected LT slots; the simulator rejects invalid configurations.</div>
+      <div class="yard-crane-manager-top">
+        <label class="yard-crane-field" for="cmBay">Bay
+          <select id="cmBay" class="yard-crane-input"></select>
+        </label>
+        <div class="yard-crane-add-controls">
+          <button id="cmAddEOT" type="button" class="yard-crane-btn yard-crane-btn-primary">+ Add EOT</button>
+          <button id="cmAddSG" type="button" class="yard-crane-btn yard-crane-btn-teal">+ Add Semi-Gantry</button>
+        </div>
+      </div>
+      <p id="cmBaySummary" class="yard-crane-helper">Select a bay and add a crane.</p>
+      <div class="yard-crane-manager-layout">
+        <aside class="yard-crane-list-wrap" aria-label="Configured cranes">
+          <strong class="yard-crane-section-label">Cranes in selected bay</strong>
+          <div id="cmList" class="yard-crane-list"></div>
+        </aside>
+        <section class="yard-crane-editor" aria-label="Edit crane settings">
+          <h3 id="cmEditorTitle">Crane settings</h3>
+          <div id="cmEmpty" class="yard-crane-empty">Choose or add a crane to edit its travel limits and geometry.</div>
+          <div id="cmFields" hidden>
+            <div class="yard-crane-field-grid">
+              <label class="yard-crane-field" for="cmCraneId">Crane ID
+                <input id="cmCraneId" class="yard-crane-input" type="text" readonly>
+              </label>
+              <label class="yard-crane-field" for="cmCraneType">Crane type
+                <input id="cmCraneType" class="yard-crane-input" type="text" readonly>
+              </label>
+              <label class="yard-crane-field" for="cmLTStart">LT start station
+                <select id="cmLTStart" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmLTEnd">LT end station
+                <select id="cmLTEnd" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmCTStart">CT start row
+                <select id="cmCTStart" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmCTEnd">CT end row
+                <select id="cmCTEnd" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmParkLT">LT parking station
+                <select id="cmParkLT" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmParkCT">CT parking row
+                <select id="cmParkCT" class="yard-crane-input"></select>
+              </label>
+              <label class="yard-crane-field" for="cmRunway">Runway group
+                <select id="cmRunway" class="yard-crane-input">
+                  <option value="main">Main shared LT runway</option>
+                  <option value="secondary">Separate LT runway (requires non-overlapping geometry)</option>
+                </select>
+              </label>
+              <label class="yard-crane-field" for="cmCarryY">Carry height (illustrative 3D units)
+                <input id="cmCarryY" class="yard-crane-input" type="number" step="1" min="1" max="1000">
+              </label>
+            </div>
+            <div id="cmSemiFields" class="yard-crane-semi-fields" hidden>
+              <strong class="yard-crane-section-label">Semi-gantry supporting sides</strong>
+              <div class="yard-crane-field-grid">
+                <label class="yard-crane-field" for="cmFixedEnd">Fixed-leg side
+                  <select id="cmFixedEnd" class="yard-crane-input">
+                    <option value="start">Start-row side</option>
+                    <option value="end">End-row side</option>
+                  </select>
+                </label>
+                <label class="yard-crane-field" for="cmTrackSide">Elevated track side (opposite)
+                  <input id="cmTrackSide" class="yard-crane-input" type="text" readonly>
+                </label>
+              </div>
+              <p class="yard-crane-helper">EF default: fixed ground-running leg on <strong>A</strong> side; elevated track on <strong>E</strong> side. Two semi-gantries on the same runway cannot pass.</p>
+            </div>
+            <div class="yard-crane-editor-actions">
+              <button id="cmApplyCrane" type="button" class="yard-crane-btn yard-crane-btn-primary">Apply Crane Settings</button>
+              <button id="cmDeleteCrane" type="button" class="yard-crane-btn yard-crane-btn-danger">Remove Crane</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div id="cmMessage" class="yard-crane-manager-message" aria-live="polite"></div>
+    </div>
+    <footer class="yard-crane-dialog-footer">
+      <div class="yard-crane-file-actions">
+        <button id="cmExport" type="button" class="yard-crane-btn">Export JSON</button>
+        <button id="cmImport" type="button" class="yard-crane-btn">Import JSON</button>
+        <input id="cmImportInput" type="file" accept=".json,application/json" hidden>
+        <button id="cmDefaults" type="button" class="yard-crane-btn">Restore EF Defaults</button>
+      </div>
+      <div class="yard-crane-save-actions">
+        <button id="cmCancel" type="button" class="yard-crane-btn">Cancel</button>
+        <button id="cmSaveAll" type="button" class="yard-crane-btn yard-crane-btn-primary">Validate &amp; Save to Server</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- Additive executive presentation: the existing #canvas-container is temporarily
+     displayed here and restored to its original parent when this mode is closed. -->
+<section id="yard-exec-overlay" class="yard-exec-overlay" hidden aria-hidden="true" aria-label="Yard Command Centre executive monitoring view">
+  <div class="yard-exec-backdrop" aria-hidden="true"></div>
+  <header class="yard-exec-header">
+    <div class="yard-exec-mark" aria-hidden="true">JS</div>
+    <div class="yard-exec-brand">
+      <small>JINDAL STEEL · RAIGARH PLANT</small>
+      <h1>Yard Command Centre</h1>
+      <p>Plant-wide Crane Operations · 3D Yard Intelligence · Executive Monitoring</p>
+    </div>
+    <span class="yard-exec-mode" aria-label="Simulation only">SIMULATION</span>
+    <div class="yard-exec-hdr-actions">
+      <button type="button" id="yardExecDetailsToggle" class="yard-exec-btn is-quiet" aria-label="Show operational details">☷ Details</button>
+      <button type="button" id="yardExecFullscreen" class="yard-exec-btn is-quiet" title="Toggle fullscreen presentation">⛶ Fullscreen</button>
+      <button type="button" id="yardExecClose" class="yard-exec-btn is-close" title="Return to the standard 3D Yard">✕ Exit</button>
+    </div>
+  </header>
+  <div class="yard-exec-kpis" aria-label="Simulated yard overview">
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Configured Cranes</span><strong id="yardExecTotal">0</strong></div>
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Configured Bays</span><strong id="yardExecBays">0</strong></div>
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Simulated In Motion</span><strong id="yardExecActive">0</strong></div>
+    <div class="yard-exec-kpi"><span class="yard-exec-kpi-label">Waiting / Cancelled</span><strong id="yardExecWaiting">0</strong></div>
+    <div class="yard-exec-data-card"><strong>LIVE FEED: NOT CONNECTED</strong><span>All positions and statuses shown are illustrative simulation values.</span></div>
+  </div>
+  <div class="yard-exec-stage" aria-label="Interactive plant-wide 3D yard view">
+    <div id="yardExecCanvasSlot" class="yard-exec-stage-canvas"></div>
+    <div class="yard-exec-stage-head">
+      <strong>Interactive 3D Crane Network</strong>
+      <small id="yardExecStageSubtitle">Entire Yard</small>
+    </div>
+    <div class="yard-exec-stage-legend" aria-hidden="true">
+      <span><i></i>EOT Bridge</span>
+      <span><i class="is-sg"></i>Semi-Gantry</span>
+      <span><i class="is-trail"></i>Illustrative movement path</span>
+    </div>
+  </div>
+  <aside class="yard-exec-side" aria-label="Crane fleet inspection and activity">
+    <div class="yard-exec-side-head">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <h2>Operations Intelligence</h2>
+        <button type="button" id="yardExecDetailsClose" class="yard-exec-btn is-quiet" aria-label="Hide details">✕</button>
+      </div>
+      <label class="yard-exec-field" for="yardExecBay">
+        <select id="yardExecBay" aria-label="Focus on selected bay"><option value="ALL">Entire Yard · All Bays</option></select>
+      </label>
+      <div id="yardExecSummary" style="font-size:10px;color:#a9c1d9;margin-top:8px;">System ready · Simulation only</div>
+      <div class="yard-exec-progress-wrap" role="progressbar" aria-label="Fleet simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="yardExecProgress" class="yard-exec-progress"></div></div>
+    </div>
+    <div class="yard-exec-side-scroll">
+      <div class="yard-exec-section-head"><h3>Bay Health</h3><small>Simulated / configured</small></div>
+      <div id="yardExecBayTiles" class="yard-exec-bay-tiles"></div>
+      <div class="yard-exec-section-head"><h3>Crane Fleet</h3><small id="yardExecMobileCount">0 cranes</small></div>
+      <div id="yardExecCraneList" class="yard-exec-crane-list"></div>
+      <div class="yard-exec-section-head"><h3>Crane Drill-Down</h3><small>Read-only</small></div>
+      <div id="yardExecCraneDetails"></div>
+      <div class="yard-exec-section-head"><h3>Simulation Event Feed</h3><small>Not PLC telemetry</small></div>
+      <div id="yardExecFeed"></div>
+    </div>
+  </aside>
+  <footer class="yard-exec-bottom">
+    <button type="button" id="yardExecRun" class="yard-exec-btn is-primary">▶ Run Entire Yard</button>
+    <button type="button" id="yardExecStop" class="yard-exec-btn is-stop" disabled>■ Stop All</button>
+    <button type="button" id="yardExecReset" class="yard-exec-btn">↺ Reset</button>
+    <span class="yard-exec-divider" aria-hidden="true"></span>
+    <button type="button" id="yardExecViewAll" class="yard-exec-btn">◈ Whole Yard</button>
+    <button type="button" id="yardExecTrails" class="yard-exec-btn is-quiet" aria-pressed="true">Movement Trails</button>
+    <button type="button" id="yardExecLabels" class="yard-exec-btn is-quiet" aria-pressed="true">Crane Labels</button>
+    <div class="yard-exec-bottom-note">Demonstration only. No live crane control or inventory changes; visual configuration is centrally stored. No certified collision monitoring.</div>
+  </footer>
+</section>
+
+<button id="dispatchDrawerBtn" class="modern-btn primary floating-action" title="Open dispatch suggestions">
+  <span class="mono">🚚</span>
+</button>
+
+<div id="dispatchBackdrop" aria-hidden="true"></div>
+
+<div id="dispatchDrawer" class="modern-drawer" aria-hidden="true">
+  <div class="drawer-header">
+    <h3>Dispatch <span id="dsCount" class="muted" style="font-size:13px;"></span></h3>
+    <div class="right-actions">
+      <button id="dispatchCloseBtn" class="modern-btn secondary icon-only" title="Close">✕</button>
+    </div>
+  </div>
+  <div class="drawer-body">
+    <div class="ds-searchbar-container">
+      <div class="ds-searchbar">
+        <input id="dsCustomerSearch" class="modern-input" type="text" placeholder="Search customer…" autocomplete="off" />
+        <button id="dsCustomerSearchBtn" class="modern-btn primary" type="button">Search</button>
+      </div>
+      <div id="dsCustomerDropdown"><div id="dsCustomerDropdownList" class="ds-dd" role="listbox"></div></div>
+    </div>
+    <div id="dsBody" class="ds-cards-container"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script>
+  const layout_raw = {{ layout | tojson }};
+  const assigned_bins = {{ assigned_bins | tojson }};
+</script>
+<script type="module" src="/static/yard_3d_view.js"></script>
+{% endblock %}

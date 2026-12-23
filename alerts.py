@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, Tuple
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, event
+from yard_pg_sql import rewrite_pg_statement
 
 import smtplib
 from email.mime.text import MIMEText
@@ -39,6 +40,7 @@ DEFAULT_WHATSAPP_NUMBERS = ["9109951823"]  # India number without +91
 DEFAULT_EMAIL_RECIPIENTS = [
     "rupak.ranjan@jindalsteel.in",
     "pmlog.shiftincharge.rgh@jindalsteel.in",
+    "platemillwip.rgh@jindalsteel.in",
     "hemant.patel1@jindalsteel.in",
     "kshitibhushan.gupta@jindalsteel.in",
     "sunilpatel.ex@gmail.com",
@@ -47,7 +49,6 @@ DEFAULT_EMAIL_RECIPIENTS = [
 
 # ✅ CC recipients (as requested)
 DEFAULT_EMAIL_CC = [
-    "lalit.goyal@jindalsteel.in",
     "swetabh.sinha@jindalsteel.in",
     "aritra.de@jindalsteel.in",
     "saurabh.agrawal@jindalsteel.in",
@@ -65,11 +66,12 @@ FG_RED_DAYS = 20
 
 WIP_YELLOW_DAYS = 3
 WIP_RED_DAYS = 7
+WIP_BLACK_DAYS = 30  # ✅ Added WIP Black Alert threshold
 
 # =========================
 # SMTP (use your provided working style)
 # =========================
-SENDER_NAME = "Yard Management Software"
+SENDER_NAME = "Yard Management Software 🚚"
 SENDER_EMAIL = "noreply.digital@jindalsteel.com"
 SMTP_SERVER = "172.17.1.17"
 SMTP_PORT = 25
@@ -193,7 +195,7 @@ class AlertRow:
     customer: str
     since_iso: str
     age_days: int
-    level: str        # yellow/red
+    level: str        # yellow/red/black
     weight: str
 
 
@@ -206,6 +208,8 @@ def _classify(status_norm: str, age_days: int) -> Optional[str]:
         return None
 
     if status_norm == "WIP":
+        if age_days > WIP_BLACK_DAYS:
+            return "black"  # ✅ Added WIP Black Alert logic
         if age_days > WIP_RED_DAYS:
             return "red"
         if age_days > WIP_YELLOW_DAYS:
@@ -221,15 +225,12 @@ def _classify(status_norm: str, age_days: int) -> Optional[str]:
 
 def resolve_db_url() -> str:
     db_url = (os.getenv("DATABASE_URL") or "").strip()
-    if db_url:
+    if db_url.startswith("postgresql://"):
+        db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    if db_url.startswith("postgresql+psycopg://"):
         return db_url
 
-    db_path = (os.getenv("YARD_DB_PATH") or "yard_logic/yard_data.db").strip()
-    if not os.path.isabs(db_path):
-        here = os.path.dirname(os.path.abspath(__file__))
-        db_path = os.path.join(here, db_path)
-
-    return f"sqlite:///{db_path}"
+    raise RuntimeError("PostgreSQL DATABASE_URL required for standalone alerts; SQLite fallback disabled.")
 
 
 # =========================
@@ -264,6 +265,7 @@ def build_alerts(rows: List[Dict[str, Any]]) -> Dict[str, List[AlertRow]]:
     buckets: Dict[str, List[AlertRow]] = {
         "FG_red": [],
         "FG_yellow": [],
+        "WIP_black": [],  # ✅ Initialize new bucket
         "WIP_red": [],
         "WIP_yellow": [],
     }
@@ -321,6 +323,7 @@ def _sum_bucket_weight(rows: List[AlertRow]) -> float:
 def build_whatsapp_text(b: Dict[str, List[AlertRow]]) -> str:
     fg_red = len(b["FG_red"])
     fg_yel = len(b["FG_yellow"])
+    wip_blk = len(b["WIP_black"]) # ✅ Added WIP Black
     wip_red = len(b["WIP_red"])
     wip_yel = len(b["WIP_yellow"])
 
@@ -329,17 +332,17 @@ def build_whatsapp_text(b: Dict[str, List[AlertRow]]) -> str:
 
     now_local = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-    # (WhatsApp kept same — no extra weight added here as per your request: only mail body cards)
     return (
         f"{ALERT_TITLE}\n"
         f"Generated: {now_local}\n\n"
+        f"⚫ TOTAL BLACK (WIP): {wip_blk}\n"
         f"🔴 TOTAL RED: {total_red}\n"
         f"🟡 TOTAL YELLOW: {total_yel}\n\n"
         f"FG  -> 🔴 {fg_red} | 🟡 {fg_yel}\n"
-        f"WIP -> 🔴 {wip_red} | 🟡 {wip_yel}\n\n"
+        f"WIP -> ⚫ {wip_blk} | 🔴 {wip_red} | 🟡 {wip_yel}\n\n"
         f"Rules:\n"
         f"FG >15d = Yellow, >20d = Red\n"
-        f"WIP >3d = Yellow, >7d = Red\n"
+        f"WIP >3d = Yellow, >7d = Red, >30d = Black\n"
     )
 
 
@@ -410,6 +413,8 @@ def build_excel_bytes(b: Dict[str, List[AlertRow]]) -> bytes:
 
         _auto_fit_columns(ws, min_w=10, max_w=45)
 
+    # ✅ Added WIP_BLACK Sheet
+    add_sheet("WIP_BLACK", b["WIP_black"])
     add_sheet("FG_RED", b["FG_red"])
     add_sheet("FG_YELLOW", b["FG_yellow"])
     add_sheet("WIP_RED", b["WIP_red"])
@@ -419,8 +424,10 @@ def build_excel_bytes(b: Dict[str, List[AlertRow]]) -> bytes:
 
     fg_red = len(b["FG_red"])
     fg_yel = len(b["FG_yellow"])
+    wip_blk = len(b["WIP_black"])
     wip_red = len(b["WIP_red"])
     wip_yel = len(b["WIP_yellow"])
+    
     total_red = fg_red + wip_red
     total_yel = fg_yel + wip_yel
     now_local = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -429,17 +436,19 @@ def build_excel_bytes(b: Dict[str, List[AlertRow]]) -> bytes:
     ws.append(["Generated", now_local])
     ws.append([])
     ws.append(["Metric", "Count"])
+    ws.append(["TOTAL BLACK (WIP)", wip_blk])
     ws.append(["TOTAL RED", total_red])
     ws.append(["TOTAL YELLOW", total_yel])
     ws.append([])
     ws.append(["FG RED", fg_red])
     ws.append(["FG YELLOW", fg_yel])
+    ws.append(["WIP BLACK", wip_blk])
     ws.append(["WIP RED", wip_red])
     ws.append(["WIP YELLOW", wip_yel])
     ws.append([])
     ws.append(["Rules", ""])
-    ws.append(["FG", "FG >15d = Yellow, >20d = Red"])
-    ws.append(["WIP", "WIP >3d = Yellow, >7d = Red"])
+    ws.append(["FG", f"FG >{FG_YELLOW_DAYS}d = Yellow, >{FG_RED_DAYS}d = Red"])
+    ws.append(["WIP", f"WIP >{WIP_YELLOW_DAYS}d = Yellow, >{WIP_RED_DAYS}d = Red, >{WIP_BLACK_DAYS}d = Black"])
 
     thin = Side(style="thin", color="CBD5E1")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -448,7 +457,7 @@ def build_excel_bytes(b: Dict[str, List[AlertRow]]) -> bytes:
             cell = ws.cell(row=r, column=c)
             cell.alignment = Alignment(vertical="top", wrap_text=True)
             cell.border = border
-    ws.column_dimensions["A"].width = 18
+    ws.column_dimensions["A"].width = 20
     ws.column_dimensions["B"].width = 55
     ws.freeze_panes = "A1"
 
@@ -459,20 +468,23 @@ def build_excel_bytes(b: Dict[str, List[AlertRow]]) -> bytes:
 
 
 # =========================
-# Email Rendering (HTML)
+# Email Rendering (HTML) - ✅ Modernized UI
 # =========================
 
 def build_email_html(b: Dict[str, List[AlertRow]]) -> str:
     fg_red = len(b["FG_red"])
     fg_yel = len(b["FG_yellow"])
+    wip_blk = len(b["WIP_black"])
     wip_red = len(b["WIP_red"])
     wip_yel = len(b["WIP_yellow"])
+    
     total_red = fg_red + wip_red
     total_yel = fg_yel + wip_yel
 
-    # ✅ weights for each bucket + totals
+    # Weights
     fg_red_w = _sum_bucket_weight(b["FG_red"])
     fg_yel_w = _sum_bucket_weight(b["FG_yellow"])
+    wip_blk_w = _sum_bucket_weight(b["WIP_black"])
     wip_red_w = _sum_bucket_weight(b["WIP_red"])
     wip_yel_w = _sum_bucket_weight(b["WIP_yellow"])
 
@@ -486,89 +498,108 @@ def build_email_html(b: Dict[str, List[AlertRow]]) -> str:
 
     gradient = f"linear-gradient(90deg, {BRAND_ORANGE}, {BRAND_GREEN}, {BRAND_BLUE})"
 
+    # Modernized Template keeping requested colours
     return f"""
 <!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{esc(ALERT_TITLE)}</title>
 </head>
-<body style="margin:0;padding:0;background:{BRAND_BG};font-family:{BRAND_FONT};color:{BRAND_TEXT};">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{BRAND_BG};padding:24px 12px;">
+<body style="margin:0; padding:0; background-color:{BRAND_BG}; font-family:{BRAND_FONT}; color:{BRAND_TEXT}; -webkit-font-smoothing: antialiased;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:{BRAND_BG}; padding:30px 15px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="820" cellspacing="0" cellpadding="0"
-               style="max-width:820px;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 10px 24px rgba(15,23,42,.10);">
+        <table role="presentation" width="100%" max-width="850" cellspacing="0" cellpadding="0" style="max-width:850px; background:#ffffff; border-radius:12px; overflow:hidden; box-shadow:0 8px 30px rgba(0,0,0,0.08);">
+          
           <tr>
-            <td style="padding:18px 22px;">
-              <div style="font-weight:800;font-size:18px;">{esc(ALERT_TITLE)}</div>
-              <div style="margin-top:4px;font-size:12px;color:#64748b;">Generated: {esc(now_local)}</div>
-              <div style="margin-top:6px;font-size:12px;color:#475569;font-weight:800;">
-                Generated By Plate Mill Yard Management Software.
-              </div>
-              <div style="margin-top:4px;font-size:12px;color:#64748b;">
-                Aging is calculated from the time the material is received in the yard.
-              </div>
+            <td style="padding:25px 30px; text-align:left;">
+              <h1 style="margin:0; font-size:22px; font-weight:800; color:#1e293b;">{esc(ALERT_TITLE)}</h1>
+              <p style="margin:6px 0 0 0; font-size:13px; color:#64748b;">Generated: <strong>{esc(now_local)}</strong></p>
+              <p style="margin:4px 0 0 0; font-size:13px; color:#64748b;">System: <strong>Plate Mill Yard Management Software</strong></p>
             </td>
           </tr>
 
-          <tr><td style="height:4px;background:{BRAND_GREEN};background-image:{gradient};"></td></tr>
+          <tr><td style="height:5px; background-color:{BRAND_GREEN}; background-image:{gradient};"></td></tr>
 
           <tr>
-            <td style="padding:18px 22px;">
-              <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <td style="padding:30px;">
+              
+              <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:24px;">
+                
+                <div style="flex:1; min-width:200px; background:#0f172a; border-radius:10px; padding:20px; box-shadow:0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+                  <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:#94a3b8;">⚫ Total Black (WIP)</div>
+                  <div style="font-size:36px; font-weight:900; color:#ffffff; margin:8px 0;">{wip_blk}</div>
+                  <div style="font-size:13px; font-weight:600; color:#cbd5e1;">Weight: {esc(_fmt_tons(wip_blk_w))} MT</div>
+                </div>
 
-                <div style="flex:2;min-width:320px;border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#f8fafc;">
-                  <div style="font-weight:900;">Breakdown</div>
-                  <div style="margin-top:8px;font-size:13px;line-height:1.6;">
-                    <div>
-                      <b>FG</b> →
-                      🔴 {fg_red} <span style="color:#64748b;">({esc(_fmt_tons(fg_red_w))} MT)</span>
-                      |
-                      🟡 {fg_yel} <span style="color:#64748b;">({esc(_fmt_tons(fg_yel_w))} MT)</span>
-                      <span style="color:#64748b;">(Yellow &gt;{FG_YELLOW_DAYS}d, Red &gt;{FG_RED_DAYS}d)</span>
-                    </div>
-                    <div>
-                      <b>WIP</b> →
-                      🔴 {wip_red} <span style="color:#64748b;">({esc(_fmt_tons(wip_red_w))} MT)</span>
-                      |
-                      🟡 {wip_yel} <span style="color:#64748b;">({esc(_fmt_tons(wip_yel_w))} MT)</span>
-                      <span style="color:#64748b;">(Yellow &gt;{WIP_YELLOW_DAYS}d, Red &gt;{WIP_RED_DAYS}d)</span>
-                    </div>
+                <div style="flex:1; min-width:200px; background:#fef2f2; border:1px solid #fee2e2; border-radius:10px; padding:20px; box-shadow:0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+                  <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:#991b1b;">🔴 Total Red</div>
+                  <div style="font-size:36px; font-weight:900; color:#7f1d1d; margin:8px 0;">{total_red}</div>
+                  <div style="font-size:13px; font-weight:600; color:#b91c1c;">Weight: {esc(_fmt_tons(total_red_w))} MT</div>
+                </div>
+
+                <div style="flex:1; min-width:200px; background:#fffbeb; border:1px solid #fef3c7; border-radius:10px; padding:20px; box-shadow:0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+                  <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:#92400e;">🟡 Total Yellow</div>
+                  <div style="font-size:36px; font-weight:900; color:#78350f; margin:8px 0;">{total_yel}</div>
+                  <div style="font-size:13px; font-weight:600; color:#b45309;">Weight: {esc(_fmt_tons(total_yel_w))} MT</div>
+                </div>
+
+              </div>
+
+              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px;">
+                <h3 style="margin:0 0 16px 0; font-size:16px; color:#334155; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">Detailed Category Breakdown</h3>
+                
+                <div style="margin-bottom:16px;">
+                  <div style="font-size:15px; font-weight:800; color:#0f172a; margin-bottom:8px;">Finished Goods (FG)</div>
+                  <div style="font-size:14px; color:#475569; display:flex; gap:16px; flex-wrap:wrap;">
+                    <span style="background:#ffffff; padding:6px 12px; border-radius:6px; border:1px solid #e2e8f0;">
+                      🔴 <strong>{fg_red}</strong> Red <span style="color:#94a3b8; font-size:12px;">({esc(_fmt_tons(fg_red_w))} MT)</span>
+                    </span>
+                    <span style="background:#ffffff; padding:6px 12px; border-radius:6px; border:1px solid #e2e8f0;">
+                      🟡 <strong>{fg_yel}</strong> Yellow <span style="color:#94a3b8; font-size:12px;">({esc(_fmt_tons(fg_yel_w))} MT)</span>
+                    </span>
                   </div>
                 </div>
 
-                <div style="flex:1;min-width:240px;border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;">
-                  <div style="font-weight:900;color:#991b1b;">🔴 TOTAL RED</div>
-                  <div style="font-size:28px;font-weight:900;margin-top:6px;">{total_red}</div>
-                  <div style="margin-top:6px;font-size:12px;color:#64748b;font-weight:800;">Weight: {esc(_fmt_tons(total_red_w))} MT</div>
+                <div>
+                  <div style="font-size:15px; font-weight:800; color:#0f172a; margin-bottom:8px;">Work in Progress (WIP)</div>
+                  <div style="font-size:14px; color:#475569; display:flex; gap:16px; flex-wrap:wrap;">
+                    <span style="background:#ffffff; padding:6px 12px; border-radius:6px; border:1px solid #e2e8f0;">
+                      ⚫ <strong>{wip_blk}</strong> Black <span style="color:#94a3b8; font-size:12px;">({esc(_fmt_tons(wip_blk_w))} MT)</span>
+                    </span>
+                    <span style="background:#ffffff; padding:6px 12px; border-radius:6px; border:1px solid #e2e8f0;">
+                      🔴 <strong>{wip_red}</strong> Red <span style="color:#94a3b8; font-size:12px;">({esc(_fmt_tons(wip_red_w))} MT)</span>
+                    </span>
+                    <span style="background:#ffffff; padding:6px 12px; border-radius:6px; border:1px solid #e2e8f0;">
+                      🟡 <strong>{wip_yel}</strong> Yellow <span style="color:#94a3b8; font-size:12px;">({esc(_fmt_tons(wip_yel_w))} MT)</span>
+                    </span>
+                  </div>
                 </div>
-
-                <div style="flex:1;min-width:240px;border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;">
-                  <div style="font-weight:900;color:#92400e;">🟡 TOTAL YELLOW</div>
-                  <div style="font-size:28px;font-weight:900;margin-top:6px;">{total_yel}</div>
-                  <div style="margin-top:6px;font-size:12px;color:#64748b;font-weight:800;">Weight: {esc(_fmt_tons(total_yel_w))} MT</div>
-                </div>
-
               </div>
 
-              <div style="margin-top:14px;font-size:12px;color:#475569;line-height:1.55;">
-                <b>Rules</b><br>
-                FG &gt;{FG_YELLOW_DAYS}d = Yellow, &gt;{FG_RED_DAYS}d = Red<br>
-                WIP &gt;{WIP_YELLOW_DAYS}d = Yellow, &gt;{WIP_RED_DAYS}d = Red
-              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px; background:#f1f5f9; border-radius:8px;">
+                <tr>
+                  <td style="padding:16px; font-size:13px; color:#475569; line-height:1.6;">
+                    <strong style="color:#334155;">Aging Rules:</strong><br>
+                    <strong>FG:</strong> Yellow &gt;{FG_YELLOW_DAYS} days | Red &gt;{FG_RED_DAYS} days<br>
+                    <strong>WIP:</strong> Yellow &gt;{WIP_YELLOW_DAYS} days | Red &gt;{WIP_RED_DAYS} days | <span style="color:#0f172a; font-weight:bold;">Black &gt;{WIP_BLACK_DAYS} days</span>
+                  </td>
+                </tr>
+              </table>
 
-              <div style="margin-top:12px;font-size:12px;color:#6b7280;">
-                Please find the attached Excel file for detailed item list (FG/WIP Red & Yellow) including weight.
-              </div>
+              <p style="margin:24px 0 0 0; font-size:13px; color:#64748b;">
+                <em>Please find the attached Excel file for the detailed item list across all alert categories.</em>
+              </p>
 
             </td>
           </tr>
 
           <tr>
-            <td style="padding:14px 22px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">
-              © Jindal Steel. All rights reserved.
+            <td style="background:#f8fafc; padding:20px 30px; text-align:center; border-top:1px solid #e2e8f0; font-size:12px; color:#94a3b8;">
+              © Jindal Steel. All rights reserved.<br>
+              <span style="font-size:11px;">This is an automated system notification. Please do not reply directly to this email.</span>
             </td>
           </tr>
 
@@ -680,13 +711,15 @@ def send_alert_once(engine, email_to: List[str], email_cc: List[str], whatsapp_t
 
     fg_red = len(buckets["FG_red"])
     fg_yel = len(buckets["FG_yellow"])
+    wip_blk = len(buckets["WIP_black"])
     wip_red = len(buckets["WIP_red"])
     wip_yel = len(buckets["WIP_yellow"])
 
+    # ✅ Updated subject to include Black Alert
     subject = (
         f"{ALERT_TITLE} | "
         f"FG 🔴{fg_red} 🟡{fg_yel} | "
-        f"WIP 🔴{wip_red} 🟡{wip_yel}"
+        f"WIP ⚫{wip_blk} 🔴{wip_red} 🟡{wip_yel}"
     )
 
     wa_text = build_whatsapp_text(buckets)
@@ -704,6 +737,7 @@ def send_alert_once(engine, email_to: List[str], email_cc: List[str], whatsapp_t
             "FG_red": fg_red,
             "WIP_yellow": wip_yel,
             "WIP_red": wip_red,
+            "WIP_black": wip_blk,
             "sent": False,
             "sent_email": False,
             "sent_whatsapp": False,
@@ -729,6 +763,7 @@ def send_alert_once(engine, email_to: List[str], email_cc: List[str], whatsapp_t
         "FG_red": fg_red,
         "WIP_yellow": wip_yel,
         "WIP_red": wip_red,
+        "WIP_black": wip_blk,
         "sent": bool(sent_email or sent_wa),
         "sent_email": sent_email,
         "sent_whatsapp": sent_wa,
@@ -811,7 +846,10 @@ def main():
     args = ap.parse_args()
 
     db_url = resolve_db_url()
-    engine = create_engine(db_url, future=True)
+    engine = create_engine(db_url, future=True, pool_pre_ping=True)
+    @event.listens_for(engine, "before_cursor_execute", retval=True)
+    def _preserve_plate_fields(conn, cursor, statement, parameters, context, executemany):
+        return rewrite_pg_statement(statement), parameters
 
     wa_list = (os.getenv("ALERT_WHATSAPP_TO") or "").strip()
     email_list = (os.getenv("ALERT_EMAIL_TO") or "").strip()
@@ -836,7 +874,6 @@ def main():
         return
 
     # If no args provided, we can default to daemon for convenience:
-    # (You can change this behavior if you prefer strict usage.)
     print("[info] No mode selected. Starting scheduler by default.")
     run_scheduler(engine, email_to, email_cc, whatsapp_to, times=times, dry_run=args.dry_run)
 
